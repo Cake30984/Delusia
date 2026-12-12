@@ -88,6 +88,50 @@ describe('buildSystemPrompt', () => {
   })
 })
 
+describe('小説形式の文体ルール（物語モードとロールプレイで分かれる）', () => {
+  const focus = makeCharacter({ id: 'c1', name: '美咲' })
+  const refs = makeRefs({ characters: [focus], focus })
+  const novelSession = (mode: 'story' | 'roleplay') =>
+    makeSession({
+      mode,
+      narrativeStyle: 'novel',
+      characterIds: ['c1'],
+      focusCharacterId: 'c1',
+      messages: [makeMessage({ content: '本文' })],
+    })
+  const depthZeroOf = (mode: 'story' | 'roleplay') => buildMessages(novelSession(mode), refs).slice(-1)[0]?.content ?? ''
+
+  it('物語モードは続きから書かせ、中心人物に自分で決めさせる', () => {
+    const out = buildSystemPrompt(novelSession('story'), refs)
+    expect(out).toContain(
+      '- 1回の応答で1〜3段落。直前の文章の続きから書き始めます。すでに書いたことを言い直したり、同じ情景を描き直したりせず、次の出来事から始めてください。\n' +
+        '- 1回の応答のなかで、状況を一つは動かしてください（誰かが決める・何かが分かる・誰かが来る／去る・時や場所が移る。小さな変化でかまいません）。\n' +
+        '- 美咲は自分で考え、決め、動きます。読者の指示を待って立ち止まらせないでください。\n' +
+        '- 応答の終わりを、毎回「迷い」や「何かの気配」で止めないでください。一度出した気配や謎は、数回のうちに中身を見せます。\n' +
+        '- メタ発言は避けてください。',
+    )
+    expect(out).not.toContain('余白')
+    expect(out).not.toContain('選択の余地')
+    expect(out).not.toContain('（ユーザー）')
+    expect(depthZeroOf('story')).toContain(
+      '（直前の続きから、言い直さずに1〜3段落。地の文とセリフ「」を織り交ぜ、行頭に話者名のラベルは付けない。）',
+    )
+  })
+
+  it('ロールプレイは従来の文面のまま（利用者が中心人物を演じる）', () => {
+    const out = buildSystemPrompt(novelSession('roleplay'), refs)
+    expect(out).toContain(
+      '- 1回の応答で1〜3段落。情景→会話→展開、と流れを作り、物語を前へ進めてください。\n' +
+        '- 場面の終わりに、続きが気になる引きや美咲が行動したくなる余白を残してください。\n' +
+        '- 美咲（ユーザー）の心情や決断を勝手に断定しすぎず、選択の余地を残してください。\n' +
+        '- ユーザー入力は物語への介入・行動として自然に地の文へ取り込んでください。メタ発言は避けてください。',
+    )
+    expect(depthZeroOf('roleplay')).toContain(
+      '（地の文とセリフ「」を織り交ぜて1〜3段落。行頭に話者名のラベルは付けない。）',
+    )
+  })
+})
+
 describe('buildMessages', () => {
   const scene = makeScene({ id: 's1' })
   const hist = (n: number) =>
@@ -101,7 +145,7 @@ describe('buildMessages', () => {
     const out = buildMessages(session, refs)
     expect(out[0].role).toBe('system')
     expect(out[out.length - 1].role).toBe('user')
-    expect(out[out.length - 1].content).toContain('（地の文とセリフ「」を織り交ぜて')
+    expect(out[out.length - 1].content).toContain('地の文とセリフ「」を織り交ぜ')
   })
 
   it('深さ3の1通は末尾から3件手前に入る', () => {
