@@ -3,6 +3,7 @@
 // ネットワークと IndexedDB/localStorage を本物にする理由がない。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatParams, ChatResult } from '../lib/openrouter'
+import { CONTINUE_PROMPT } from '../lib/prompts'
 
 /** streamChat の差し替え本体。テストごとに入れ替える */
 let streamImpl: (params: ChatParams, onDelta: (chunk: string) => void) => Promise<ChatResult>
@@ -127,6 +128,30 @@ describe('二重送信ガード', () => {
       '1回目',
       '2回目',
     ])
+  })
+})
+
+describe('裏方の文脈', () => {
+  it('レビューの transcript に進行マーカーと指示が入らない', async () => {
+    const id = newSessionWithProvider()
+    await useStore.getState().continueStory()
+    await useStore.getState().send('もっと暗く', undefined, 'directive')
+    expect(messagesOf(id).some((m) => m.content === CONTINUE_PROMPT)).toBe(true)
+
+    const sent: string[] = []
+    streamImpl = async (params, onDelta) => {
+      sent.push(...params.messages.map((m) => String(m.content)))
+      return reply('{}')(params, onDelta)
+    }
+    await useStore.getState().prepareSceneReview()
+
+    const transcripts = sent.filter((c) => c.includes('の会話】'))
+    expect(transcripts.length).toBeGreaterThan(0)
+    for (const t of transcripts) {
+      expect(t).toContain('本文')
+      expect(t).not.toContain(CONTINUE_PROMPT)
+      expect(t).not.toContain('もっと暗く')
+    }
   })
 })
 

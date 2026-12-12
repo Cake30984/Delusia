@@ -117,6 +117,7 @@ React 18 + TypeScript(strict) + Vite / zustand（`persist`）/ Tauri 2（`plugin
 - 履歴に載せるシーン範囲は `session.rawWindowFromSceneId`（`selectRawScenes`・`beginScene` だけが決める。**シーン途中で動かさない・古い方へ戻さない**）。窓の1つ手前のシーンは末尾だけ「橋」として足す
 - **発端（`story.premise`）は system に置かない。** 最初のシーンが窓に入っている間だけ、system の直後に `premiseLeadText` の固定枠の user 1通として送る（保存しない）。窓から外れたら導入文と一緒に消え、最初のシーンのレビューにだけ渡して要約へ溶け込ませる（`決定記録.md` §15）
 - `kind:'directive'` の入力は `DIRECTIVE_HEADER` の固定枠で user として送る。裏方の文脈・書き出しからは落とす
+- 進行マーカーも裏方の文脈・書き出しからは落とす（本文かどうかの判定は `isStoryText`）
 - `withCacheControl` は Anthropic 系にだけ system 末尾と深さ3の手前にマーカーを付ける
 
 **裏方の呼び出し**（すべて `reviewModelOf`/`choicesModelOf` のモデル・対応モデルなら JSON スキーマ固定）:

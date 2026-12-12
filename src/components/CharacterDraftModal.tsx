@@ -12,7 +12,7 @@ import { streamChat } from '../lib/openrouter'
 import { isProviderUsable, parseModelRef } from '../lib/providers'
 import { extractJson } from '../lib/json'
 import { CHARACTER_DRAFT_SCHEMA, jsonModeFor } from '../lib/jsonSchemas'
-import { characterDraftContextUser, characterDraftSystem, isDirective } from '../lib/prompts'
+import { characterDraftContextUser, characterDraftSystem, isStoryText } from '../lib/prompts'
 import type { Character, Session } from '../types'
 import ModalShell from './ModalShell'
 import CharacterEditor from './library/CharacterEditor'
@@ -73,9 +73,9 @@ export default function CharacterDraftModal({ session, name, note, onClose }: Pr
       // 本文は現在シーンの末尾から予算ぶん遡る
       const recent: string[] = []
       let used = 0
-      // 書き手への指示は本文ではないので起案の材料から落とす（IN1）
+      // 書き手への指示と進行マーカーは本文ではないので起案の材料から落とす（IN1）
       const pool = session.messages.filter(
-        (m) => m.content.trim() && !isDirective(m) && (!scene || !m.sceneId || m.sceneId === scene.id),
+        (m) => m.content.trim() && isStoryText(m) && (!scene || !m.sceneId || m.sceneId === scene.id),
       )
       for (let i = pool.length - 1; i >= 0; i--) {
         const text = pool[i].content

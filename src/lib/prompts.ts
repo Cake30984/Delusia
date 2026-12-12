@@ -710,8 +710,8 @@ function recentPlainLines(session: Session, refs: ResolvedRefs, count: number): 
   const nameOf = (id?: string) => refs.characters.find((c) => c.id === id)?.name
   const history = session.messages
     .filter((m) => m.content.trim().length > 0)
-    // 書き手への指示は物語の本文ではない＝主人公の次の行動案の材料にしない（IN1）
-    .filter((m) => !isDirective(m))
+    // 書き手への指示と進行マーカーは物語の本文ではない＝次の展開や結末の材料にしない（IN1）
+    .filter(isStoryText)
     .filter((m) => !refs.currentSceneId || !m.sceneId || m.sceneId === refs.currentSceneId)
   return history.slice(-count).map((m) => {
     const text = m.content

@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   buildMessages,
   buildSystemPrompt,
+  choicesMessages,
   CONTINUE_PROMPT,
   DIRECTIVE_HEADER,
   isStoryText,
+  PACE_DETAIL_PROMPT,
+  PACE_SKIP_PROMPT,
   premiseLeadText,
+  SCENE_START_PROMPT,
   selectRawScenes,
 } from '../prompts'
 import { RAW_WINDOW_BRIDGE_TOKENS } from '../tokens'
@@ -249,6 +253,28 @@ describe('isStoryText', () => {
 
   it('system は偽', () => {
     expect(isStoryText({ role: 'system', content: '何か' })).toBe(false)
+  })
+})
+
+describe('choicesMessages の直近の本文', () => {
+  it('進行マーカーと指示を落とし、本文だけを4件数える', () => {
+    const user = (id: string, content: string) => makeMessage({ id, role: 'user', content })
+    const session = makeSession({
+      messages: [
+        makeMessage({ id: 'a1', content: '本文一' }),
+        user('u1', CONTINUE_PROMPT),
+        makeMessage({ id: 'a2', content: '本文二' }),
+        user('u2', PACE_DETAIL_PROMPT),
+        makeMessage({ id: 'a3', content: '本文三' }),
+        makeMessage({ id: 'd1', role: 'user', kind: 'directive', content: 'もっと暗く' }),
+        user('u3', SCENE_START_PROMPT),
+        makeMessage({ id: 'a4', content: '本文四' }),
+        user('u4', PACE_SKIP_PROMPT),
+      ],
+    })
+    // 結末の提案もこの user 1通を流用する（store の proposeEndings）
+    const context = choicesMessages(session, makeRefs())[1].content
+    expect(context).toBe('【直近の本文】\n本文一\n本文二\n本文三\n本文四')
   })
 })
 

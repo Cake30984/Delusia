@@ -2824,9 +2824,9 @@ export const useStore = create<AppState>()(
           if (!scene) return
           // レビュー確定はシーンノードを積む＝復元で線の途中に居るならここで上書きガード（FB6-C）
           if (!(await ensureLineTip(s.id, get().branchTrees[s.id]?.currentId))) return
-          // 書き手への指示は「起きたこと」ではないのでレビューの評価対象から落とす（IN1）
+          // 書き手への指示と進行マーカーは「起きたこと」ではないのでレビューの評価対象から落とす（IN1）
           const sceneMsgs = s.messages.filter(
-            (m) => m.sceneId === scene.id && m.content.trim().length > 0 && !isDirective(m),
+            (m) => m.sceneId === scene.id && m.content.trim().length > 0 && isStoryText(m),
           )
           if (sceneMsgs.length === 0) {
             set({ error: 'このシーンにはまだ会話がありません。' })
