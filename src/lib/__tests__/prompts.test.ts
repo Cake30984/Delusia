@@ -53,6 +53,12 @@ describe('buildSystemPrompt', () => {
     expect(buildSystemPrompt(session, refs)).toBe(buildSystemPrompt(session, refs))
   })
 
+  it('セリフ例は口調の見本だと断って載せる', () => {
+    const talker = makeCharacter({ id: 'c1', name: '美咲', exampleDialogues: '「またね」' })
+    const out = buildSystemPrompt(session, makeRefs({ characters: [talker], focus: talker }))
+    expect(out).toContain('セリフ例（口調の見本。この文をそのまま本文に使わない）:\n「またね」')
+  })
+
   it('常時ロアは system に入る', () => {
     expect(buildSystemPrompt(session, refs)).toContain('町には古い灯台がある。')
   })

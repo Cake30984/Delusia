@@ -94,7 +94,7 @@ function characterBlock(c, label) {
   if (c.persona.trim()) lines.push(`人格: ${c.persona.trim()}`)
   if (c.speechStyle.trim()) lines.push(`口調: ${c.speechStyle.trim()}`)
   if (c.appearance.trim()) lines.push(`外見: ${c.appearance.trim()}`)
-  if (c.exampleDialogues.trim()) lines.push(`セリフ例:\n${c.exampleDialogues.trim()}`)
+  if (c.exampleDialogues.trim()) lines.push(`セリフ例（口調の見本。この文をそのまま本文に使わない）:\n${c.exampleDialogues.trim()}`)
   return lines.join('\n')
 }
 

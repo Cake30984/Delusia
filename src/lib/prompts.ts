@@ -60,7 +60,7 @@ function characterBlock(c: Character, label?: string): string {
   if (c.appearance.trim()) lines.push(`外見: ${c.appearance.trim()}`)
   const devs = (c.developments ?? []).filter((d) => d.enabled).map((d) => d.text)
   if (devs.length > 0) lines.push(`これまでの展開で判明した設定:\n- ${devs.join('\n- ')}`)
-  if (c.exampleDialogues.trim()) lines.push(`セリフ例:\n${c.exampleDialogues.trim()}`)
+  if (c.exampleDialogues.trim()) lines.push(`セリフ例（口調の見本。この文をそのまま本文に使わない）:\n${c.exampleDialogues.trim()}`)
   return lines.join('\n')
 }
 
