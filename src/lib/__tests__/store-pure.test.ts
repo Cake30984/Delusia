@@ -1,6 +1,7 @@
 // store.ts の純関数（状態適用・分岐木の判定）。store 本体の初期化には触れない
 import { describe, expect, it } from 'vitest'
 import {
+  actionCheckpointLabel,
   applyReviewToState,
   applyTrackerToState,
   deletableChainsBelow,
@@ -10,7 +11,9 @@ import {
   subtreeHasProtection,
 } from '../../store'
 import type { RelationUpdate } from '../../types'
-import { makeMessage, makeScene, makeSessionState, makeTree } from './fixtures'
+import { LEGACY_SCENE_START_PROMPT, SCENE_START_PROMPT } from '../prompts'
+import { sessionToText } from '../storyExport'
+import { makeMessage, makeScene, makeSession, makeSessionState, makeTree } from './fixtures'
 
 const slip = (id: string, what: string) => ({ id, when: '', what, bornAt: 0 })
 /** レビュー B が返す関係性の更新1件（名前・理由は適用ロジックに効かないので既定値で埋める） */
@@ -23,6 +26,17 @@ const rel = (over: Partial<RelationUpdate> = {}): RelationUpdate => ({
   aspects: [],
   reason: '',
   ...over,
+})
+
+describe('シーン導入マーカー（旧文面を含む）', () => {
+  it.each([SCENE_START_PROMPT, LEGACY_SCENE_START_PROMPT])('書き出しと分岐のラベルに出ない: %s', (marker) => {
+    const user = makeMessage({ id: 'u1', role: 'user', content: marker })
+    const session = makeSession({ messages: [user, makeMessage({ id: 'a1', content: '本文一' })] })
+    const exported = sessionToText(session, [], '美咲', 'plain', { kind: 'session' })
+    expect(exported).toContain('本文一')
+    expect(exported).not.toContain(marker)
+    expect(actionCheckpointLabel(makeSession({ messages: [user] }))).toBe('（無題）')
+  })
 })
 
 describe('matchPendingDone', () => {

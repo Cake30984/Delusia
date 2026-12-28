@@ -5,7 +5,10 @@ import {
   choicesMessages,
   CONTINUE_PROMPT,
   DIRECTIVE_HEADER,
+  isMarkerContent,
+  isSceneStartContent,
   isStoryText,
+  LEGACY_SCENE_START_PROMPT,
   PACE_DETAIL_PROMPT,
   PACE_SKIP_PROMPT,
   premiseLeadText,
@@ -297,6 +300,20 @@ describe('isStoryText', () => {
 
   it('system は偽', () => {
     expect(isStoryText({ role: 'system', content: '何か' })).toBe(false)
+  })
+})
+
+describe('旧版のシーン導入マーカー', () => {
+  // 保存済みの物語に残っている文面そのもの（定数を参照せず、書き写しで固定する）
+  const old = '（新しい場面が始まります。情景の導入から自然に書き始めてください。）'
+
+  it('いまもマーカーと判定する（画面はこの判定を見る）', () => {
+    expect(LEGACY_SCENE_START_PROMPT).toBe(old)
+    expect(LEGACY_SCENE_START_PROMPT).not.toBe(SCENE_START_PROMPT)
+    expect(isMarkerContent(old)).toBe(true)
+    expect(isStoryText({ role: 'user', content: old })).toBe(false)
+    expect(isSceneStartContent(old)).toBe(true)
+    expect(isSceneStartContent(SCENE_START_PROMPT)).toBe(true)
   })
 })
 

@@ -1355,7 +1355,7 @@ function lastMessageId(session: Session): string | undefined {
  * 小ポイント（action）のラベルを、生成された本文の冒頭から決める（FB3-A4）。
  * 「⏩ 続き」等の固定ラベルは中身が分からないので、末尾アシスタント本文の頭を採る。
  */
-function actionCheckpointLabel(session: Session): string {
+export function actionCheckpointLabel(session: Session): string {
   const lastAssistant = [...session.messages]
     .reverse()
     .find((m) => m.role === 'assistant' && m.content.trim())

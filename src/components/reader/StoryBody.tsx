@@ -1,5 +1,5 @@
 import { Fragment, memo, useState } from 'react'
-import { isMarkerContent, SCENE_START_PROMPT, isDirective } from '../../lib/prompts'
+import { isMarkerContent, isSceneStartContent, isDirective } from '../../lib/prompts'
 import { getImage, useImageUrl } from '../../lib/imageStore'
 import { downloadBlob } from '../../lib/io'
 import { appConfirm } from '../../lib/dialogs'
@@ -479,7 +479,7 @@ function SceneContent({
   const out: JSX.Element[] = []
   for (const m of msgs) {
     const marker = isMarker(m)
-    const isSceneStart = m.content === SCENE_START_PROMPT
+    const isSceneStart = isSceneStartContent(m.content)
     const boundary = seenContent && !isSceneStart && (marker || (meta.novel && m.role === 'user'))
     if (boundary) out.push(<div className="gen-divider" key={m.id + '-div'} />)
     if (marker) {

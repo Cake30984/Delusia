@@ -109,7 +109,7 @@ export function buildSystemPrompt(session: Session, refs: ResolvedRefs): string 
   // 突き合わせ済みの一文（foreground）は毎ターン側（深さ0）が持つ。
   if (refs.timelineInfo) {
     parts.push(
-      `【時間】\n現在は「${refs.timelineInfo}」です。` +
+      `【時間】\n物語の時計は、直前までの時点で「${refs.timelineInfo}」です。【現在の場面】にこれより後の時が書かれていれば、そちらがこの場面の時です。` +
         `\nこのシーンの中で時間を大きく先へ進めないでください（例: 昼の場面が途中で夜になってはいけない）。` +
         `大きな時間経過はシーンの切り替わりが担います。`,
     )
@@ -624,7 +624,16 @@ export function directivePromptText(content: string): string {
 export const CONTINUE_PROMPT = '（続けて。物語をさらに展開させてください。）'
 
 /** 新しいシーンの導入を書かせるための擬似ユーザー入力 */
-export const SCENE_START_PROMPT = '（新しい場面が始まります。情景の導入から自然に書き始めてください。）'
+export const SCENE_START_PROMPT =
+  '（新しい場面が始まります。【現在の場面】に書かれた状況の只中から書き始めてください。そこへ向かう道のりや、前の場面の振り返りは省きます。）'
+
+/** 旧版の導入マーカー。`isMarkerContent` は完全一致なので、保存済みの物語のために残す（新しくは積まない） */
+export const LEGACY_SCENE_START_PROMPT = '（新しい場面が始まります。情景の導入から自然に書き始めてください。）'
+
+/** その本文がシーン導入のマーカーか（旧文面を含む） */
+export function isSceneStartContent(content: string): boolean {
+  return content === SCENE_START_PROMPT || content === LEGACY_SCENE_START_PROMPT
+}
 
 /**
  * 尺の指示（F4・設計_物語の簡素化.md §3.2）。
@@ -658,6 +667,7 @@ export const PACE_PROMPTS: Record<StoryPace, string> = {
 export const MARKER_PROMPTS: ReadonlySet<string> = new Set([
   CONTINUE_PROMPT,
   SCENE_START_PROMPT,
+  LEGACY_SCENE_START_PROMPT,
   PACE_DETAIL_PROMPT,
   PACE_SKIP_PROMPT,
 ])
@@ -808,7 +818,7 @@ export function trackerSystem(calendarFormat?: string): string {
     `  "pendingDone": ["消化された項目の『なに』をそのまま引用"]` + `\n` +
     `}` + `\n` +
     `指針:` + `\n` +
-    `- now は本文の描写から素直に決める。時間が動いていなければ与えられた現在をそのまま返す。` +
+    `- now は本文の描写から素直に決める。本文に「翌日」「数日後」「その夜」のような経過が書かれていれば、与えられた現在から数えて進める。時間が動いていなければ与えられた現在をそのまま返す。` +
     `**粒度は場面に合わせてよい**（「8月31日 朝」でも「6月半ば」でも「翌年の春」でもよい）。` +
     (fmt ? `この世界の日時はこう書く: ${fmt}` : '') + `\n` +
     `- present はその場に実際に居る人物だけ。与えられた登場人物の名前をそのまま使い、居ない人は挙げない。` + `\n` +
@@ -824,6 +834,10 @@ export function trackerSystem(calendarFormat?: string): string {
     `- 推測の捏造はせず、本文に根拠があるものだけ。`
   )
 }
+
+/** 次シーン候補は「先の場面」にさせる（`reviewSystem` と `nextSceneSystem` で同じ文面） */
+const NEXT_SCENE_AHEAD =
+  'どの案も、いまの場面をそのまま続けるのではなく、**時か場所が変わった先の場面**にする。note の最初に、その場面がいつ・どこかを書く（「翌日」のような言い方ではなく、【時間】から数えた日付や時間帯で書く）。'
 
 /**
  * シーン終了レビュー（要約＋次シーン提案＋成長＋関係性 prose）生成用の system プロンプト。
@@ -862,7 +876,7 @@ export function reviewSystem(part: ReviewPart, aspectNames: string[], focusName 
   const rules = [
     a && `- summary は必ず JSON 文字列（string）で返す。配列や改行そのままは不可。`,
     a &&
-      `- suggestions は2〜3個。**各案はこのシーン終了直後の「同一の起点」から分岐する、相互に排他な"次シーンの候補"**。案どうしは時系列でつながってはならない。【次シーンの時間】があればその時刻にふさわしい状況で書く（直前の続きをそのまま続けない）。`,
+      `- suggestions は2〜3個。**各案はこのシーン終了直後の「同一の起点」から分岐する、相互に排他な"次シーンの候補"**。案どうしは時系列でつながってはならない。${NEXT_SCENE_AHEAD}`,
     a &&
       `- 各案の note には、その場面に居合わせる人物を明記する。登場人物として定義されていても、その場に居ないことはある（全員が同席する必然性が無ければ一部でよい）。`,
     a && `- characterGrowth / worldGrowth は、既存設定に無い"新しく分かったこと"のみ。無ければ空配列。`,
@@ -1058,7 +1072,7 @@ export function nextSceneSystem(): string {
     `あなたは物語編集アシスタントです。直前までのあらすじと「次シーンの方向性」を踏まえ、次シーンの候補のみを JSON で出力してください（前後に文章・コードフェンスを付けない）。\n` +
     `{ "suggestions": [ {"title":"次シーンの短い見出し","note":"次シーンの状況・方向性の説明（2〜3文）。時・場所と、その場に居合わせる人物を必ず含める"} ] }\n` +
     `指針:\n` +
-    `- suggestions は2〜3個。**各案はこのシーン終了直後の「同一の起点」から分岐する、相互に排他な候補**。案どうしは時系列でつながってはならない（案2が案1の続き・結果になってはいけない）。\n` +
+    `- suggestions は2〜3個。**各案はこのシーン終了直後の「同一の起点」から分岐する、相互に排他な候補**。案どうしは時系列でつながってはならない（案2が案1の続き・結果になってはいけない）。${NEXT_SCENE_AHEAD}\n` +
     `- 与えられた【次シーンの方向性】に必ず沿う。【次シーンの時間】があれば、その時刻にふさわしい（時間が経過した後の）場面として書く。`
   )
 }
