@@ -12,6 +12,7 @@ import {
   PACE_DETAIL_PROMPT,
   PACE_SKIP_PROMPT,
   premiseLeadText,
+  reviewSystem,
   SCENE_START_PROMPT,
   selectRawScenes,
 } from '../prompts'
@@ -410,5 +411,23 @@ describe('selectRawScenes', () => {
   it('シーンが1つも無ければ現在シーン id をそのまま返す', () => {
     expect(selectRawScenes([], [], 'x', 1000)).toEqual({ fromSceneId: 'x' })
     expect(selectRawScenes([], [], null, 1000)).toEqual({ fromSceneId: '' })
+  })
+})
+
+describe('reviewSystem の成長・ロア追加', () => {
+  it('あとで食い違うと困る事実だけに絞る指針が入る', () => {
+    for (const part of ['a', 'all'] as const) {
+      const text = reviewSystem(part, [])
+      expect(text).toContain('**あとの場面で食い違うと困る事実だけ**')
+      expect(text).toContain('**無いのが普通**')
+      expect(text).toContain('その場にあった物の見た目の描写を写さない')
+      expect(text).toContain('このシーンで初めて明かされた、その人物についての事実')
+    }
+  })
+
+  it('関係性だけを出す分割には入らない', () => {
+    const text = reviewSystem('b', [])
+    expect(text).not.toContain('characterGrowth')
+    expect(text).not.toContain('worldGrowth')
   })
 })
