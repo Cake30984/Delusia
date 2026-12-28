@@ -788,6 +788,32 @@ export function choicesMessages(session: Session, refs: ResolvedRefs): ChatMessa
 }
 
 /**
+ * 結末の提案へ渡す user 1通。選択肢の圧縮文脈（`choicesMessages`）に対して、
+ * **あらすじは全章**を載せ、**未消化の予定**を足す＝張った糸を知らないと結末で拾えないため。
+ * 予定は本編プロンプトには渡さない（`決定記録.md` §2）。ここは裏方の相談だけ。
+ */
+export function endingContext(session: Session, refs: ResolvedRefs): string {
+  const parts: string[] = []
+  if (refs.characters.length) {
+    parts.push(`【登場人物】\n${refs.characters.map(choicesCharacterLine).join('\n')}`)
+  }
+  if (refs.stateInfo.trim()) {
+    parts.push(`【状態（現在）】\n${refs.stateInfo.trim()}`)
+  }
+  if (refs.priorSummaries.length) {
+    const recap = refs.priorSummaries.map((s) => `■ ${s.title}\n${s.summary}`).join('\n\n')
+    parts.push(`【これまでのあらすじ】\n${recap}`)
+  }
+  const pending = session.state?.pending ?? []
+  if (pending.length) {
+    parts.push(`【まだ起きていないこと】\n${pending.map((p) => `- いつ: ${p.when} / なに: ${p.what}`).join('\n')}`)
+  }
+  const recent = recentPlainLines(session, refs, CHOICES_RECENT_MESSAGES)
+  if (recent.length) parts.push(`【直近の本文】\n${recent.join('\n')}`)
+  return parts.join('\n\n')
+}
+
+/**
  * レビューの分割単位（PC-A A-2）。`a`＝何が起きたか／`b`＝状態がどう動いたか／`all`＝A+B の一本／
  * `t`＝時間と予定（第3の呼び出し。入力が本文＋現在＋予定だけで済むので常に独立して投げる。
  * docs/設計_物語の簡素化.md §2.4.2）。
@@ -919,6 +945,8 @@ export function endingProposalSystem(jsonSchema = false): string {
     `- ここまでに積み上がった関係性・未解決の事柄を踏まえる。今から新しい設定を持ち出さない。\n` +
     `- 幸福な結末だけに寄せない。取り返しのつかない結末・静かな結末も含めてよい。\n` +
     `- outline には「誰がどうなるか」を具体的に書く。抽象的な余韻だけで終わらせない。\n` +
+    `- outline は、**いまの場面から地続きで書ける範囲**にする（その先の歳月は、最後の一文で触れる程度）。` +
+    `あらすじに出てきた未解決の事柄と、名前のある人物の行く末に触れる。\n` +
     `- **まだ結末を書かない。** ここで書くのはあらすじであって本文ではない。`
   )
 }
@@ -940,8 +968,10 @@ export function epiloguePrompt(ending: { title: string; outline: string }): stri
     `（この物語をここで完結させます。次の結末へ向けて、エピローグを書いてください。\n` +
     `結末: ${ending.title}\n` +
     `筋書き: ${ending.outline}\n` +
-    `筋書きをそのまま書き写さず、これまでの描写と地続きの本文として書き切ってください。` +
-    `途中で切らず、読み終えた感触が残る形で締めます。）`
+    `直前の場面の続きから書き始め、いま起きていることを最後まで場面として描いてください。` +
+    `年月をまたぐ出来事を箇条書きのように並べず、後日談は最後の短い一場面にとどめます。` +
+    `人物の名前・学年・立場は登場人物の定義のとおりに書き、ここまでに出てきた未解決の事柄に触れてから締めます。` +
+    `途中で切らないでください。）`
   )
 }
 /**

@@ -99,6 +99,7 @@ import {
   choicesMessages,
   choicesSystem,
   CONTINUATION_NUDGE,
+  endingContext,
   endingProposalNudge,
   endingProposalSystem,
   epiloguePrompt,
@@ -3512,9 +3513,9 @@ export const useStore = create<AppState>()(
           set({ isProposingEndings: true, error: null })
           try {
             const refs = resolveRefs(s)
-            // 本編の system・履歴全文は使わず、選択肢と同じ圧縮文脈を使う（PC2'）＝
-            // 結末の相談に効くのは「誰が居て・関係がどうで・何があったか」だけ
-            const base = choicesMessages(s, refs)
+            // 本編の system・履歴全文は使わず、圧縮した文脈を使う（PC2'）＝
+            // 結末の相談に効くのは「誰が居て・関係がどうで・何があり・何が残っているか」
+            const context = endingContext(s, refs)
             const jsonMode = jsonModeFor(model, get().modelsByProvider[provider.id])
             const t0 = performance.now()
             const raw = await streamChat(
@@ -3523,7 +3524,7 @@ export const useStore = create<AppState>()(
                 model,
                 messages: [
                   { role: 'system', content: endingProposalSystem(jsonMode === 'schema') },
-                  base[1],
+                  { role: 'user', content: context },
                   { role: 'user', content: endingProposalNudge() },
                 ],
                 temperature: 0.9,

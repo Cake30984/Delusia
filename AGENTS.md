@@ -128,7 +128,8 @@ React 18 + TypeScript(strict) + Vite / zustand（`persist`）/ Tauri 2（`plugin
 | レビュー B（関係性 prose 全文書き直し・気分） | シーン終了（A と並列。`reviewSplit===false` なら A/B を1本） | 同上 |
 | トラッカー T（`now`/`place`/`presentIds`/`situation`/`pending` の add・done／`foreground`） | シーン終了（A/B と並列） | 本文＋現在＋予定＋名前だけ |
 | 選択肢 | 〈展開を選ぶ〉を押したとき | `choicesMessages`（専用に圧縮） |
-| 結末の提案／エピローグ | 「終わり方を考える」／確定時 | 本文＋状態 |
+| 結末の提案 | 「終わり方を考える」 | `endingContext`＝人物の一言・状態・あらすじ全章・未消化の予定（`pending`）・直近の本文4件 |
+| エピローグ | 確定時 | 本編と同じ組み立て（新しいシーンの user 1通 `epiloguePrompt`＝いまの場面の続きから書かせる） |
 | 幕間／幕間の反映 | 終了シーンで生成／「関係性へ反映」 | そのシーン本文＋関係 prose |
 | キャラ起案／画像起案 | レビュー承認／挿絵・アバター生成 | 本文＋定義 |
 | 物語の起案 | 「一行から始める」 | 利用者が書いた一行だけ（既定モデル・素材は無い） |
@@ -178,7 +179,7 @@ React 18 + TypeScript(strict) + Vite / zustand（`persist`）/ Tauri 2（`plugin
 **プロンプト**
 - `buildSystemPrompt` に毎ターン変わる値を足さない。ターンごとに変えたいものは深さ3（素材・拘束）か深さ0（今すぐ効かせる短い指示）へ
 - `selectRawScenes` を呼んでよいのは `beginScene` だけ
-- `pending`（予定）を本編プロンプトに渡さない。`now` は system、突き合わせ済みの一文は深さ0
+- `pending`（予定）を本編プロンプトに渡さない（裏方の結末の提案には渡す）。`now` は system、突き合わせ済みの一文は深さ0
 - `buildMessages` の履歴からマークアップを剥がさない。`plainTextOf` は裏方文脈・ラベルだけ（レビュー transcript／チェックポイントラベル／挿絵起案／選択肢の直近本文）
 - 新しく「本文を読む処理」を足したら、`kind:'directive'` とマーカーを落とすか判断する（迷ったら落とす。例外は文字数カウント）
 - 迎合対策の文面を強くしない（実測で効かなかった。`決定記録.md` §3）

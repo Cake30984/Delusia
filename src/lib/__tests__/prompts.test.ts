@@ -5,6 +5,7 @@ import {
   choicesMessages,
   CONTINUE_PROMPT,
   DIRECTIVE_HEADER,
+  endingContext,
   isMarkerContent,
   isSceneStartContent,
   isStoryText,
@@ -17,7 +18,7 @@ import {
   selectRawScenes,
 } from '../prompts'
 import { RAW_WINDOW_BRIDGE_TOKENS } from '../tokens'
-import { makeCharacter, makeLore, makeMessage, makeRefs, makeScene, makeSession, makeWorld } from './fixtures'
+import { makeCharacter, makeLore, makeMessage, makeRefs, makeScene, makeSession, makeSessionState, makeWorld } from './fixtures'
 
 /** n トークン相当の日本語本文（CJK は 1 文字＝約 1 トークン） */
 const body = (n: number) => 'あ'.repeat(n)
@@ -340,9 +341,36 @@ describe('choicesMessages の直近の本文', () => {
         user('u4', PACE_SKIP_PROMPT),
       ],
     })
-    // 結末の提案もこの user 1通を流用する（store の proposeEndings）
     const context = choicesMessages(session, makeRefs())[1].content
     expect(context).toBe('【直近の本文】\n本文一\n本文二\n本文三\n本文四')
+  })
+})
+
+describe('endingContext', () => {
+  it('全章のあらすじ・予定・マーカー無しの直近の本文が入る', () => {
+    const session = makeSession({
+      state: makeSessionState({ pending: [{ id: 'p1', when: '五月の終わり', what: '名簿を出す', bornAt: 0 }] }),
+      messages: [
+        makeMessage({ id: 'a1', content: '本文一' }),
+        makeMessage({ id: 'u1', role: 'user', content: CONTINUE_PROMPT }),
+        makeMessage({ id: 'a2', content: '本文二' }),
+      ],
+    })
+    const refs = makeRefs({
+      priorSummaries: [
+        { title: '第1章', summary: '出会い' },
+        { title: '第2章', summary: '約束' },
+      ],
+    })
+    expect(endingContext(session, refs)).toBe(
+      '【これまでのあらすじ】\n■ 第1章\n出会い\n\n■ 第2章\n約束\n\n' +
+        '【まだ起きていないこと】\n- いつ: 五月の終わり / なに: 名簿を出す\n\n' +
+        '【直近の本文】\n本文一\n本文二',
+    )
+  })
+
+  it('予定が無ければ見出しを出さない', () => {
+    expect(endingContext(makeSession(), makeRefs())).not.toContain('【まだ起きていないこと】')
   })
 })
 
