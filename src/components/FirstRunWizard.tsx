@@ -40,20 +40,15 @@ const OPENROUTER_PATH: PathDef = {
   keyHelpUrl: 'https://openrouter.ai/keys',
 }
 
-/**
- * Ollama などのローカル LLM と、OpenRouter 以外の OpenAI 互換 API を1つにまとめた道。
- * PC は Ollama の既定の URL を入れておく。モバイルはスマートフォンの中にサーバが無いので空にする
- */
-function customPath(mobile: boolean): PathDef {
-  return {
-    id: 'custom',
-    label: 'ほかの接続先を使う',
-    desc: 'Ollama などでご自身で LLM を動かしている方や、OpenRouter 以外の接続先（OpenAI 互換の API）をお使いの方向け',
-    presetLabel: '自分で用意した接続先',
-    presetKind: 'openai',
-    presetBaseUrl: mobile ? '' : 'http://localhost:11434/v1',
-    presetModel: '',
-  }
+/** OpenRouter 以外の OpenAI 互換 API と、ローカル LLM を1つにまとめた道。URL は利用者が入れる */
+const CUSTOM_PATH: PathDef = {
+  id: 'custom',
+  label: 'ほかの接続先を使う',
+  desc: 'OpenRouter 以外の API（OpenAI・Gemini・DeepSeek など）や、ご自身で動かすローカル LLM をお使いの方向け',
+  presetLabel: '自分で用意した接続先',
+  presetKind: 'openai',
+  presetBaseUrl: '',
+  presetModel: '',
 }
 
 /**
@@ -80,7 +75,7 @@ export default function FirstRunWizard({
 
   const [step, setStep] = useState<1 | 2>(1)
   const [pathId, setPathId] = useState<PathId | null>(null)
-  const paths = [OPENROUTER_PATH, customPath(mobile)]
+  const paths = [OPENROUTER_PATH, CUSTOM_PATH]
   const [providerId, setProviderId] = useState<string | null>(null)
   const [model, setModel] = useState('')
   const [showModelPicker, setShowModelPicker] = useState(false)
@@ -189,7 +184,7 @@ export default function FirstRunWizard({
   const recommended = RECOMMENDED_MODELS.find((m) => m.id === model)
   const needsKey = !!provider && requiresApiKey(provider)
   const hasKey = !!provider?.apiKey.trim()
-  const canTest = !!provider && !testing && !oauthBusy && !!model.trim() && (!needsKey || hasKey)
+  const canTest = !!provider && !!provider.baseUrl.trim() && !testing && !oauthBusy && !!model.trim() && (!needsKey || hasKey)
 
   /** 下の主ボタン: つながっていれば次へ、まだなら試してから次へ（OpenRouter の承認前は承認へ） */
   const primary = async () => {
@@ -285,15 +280,13 @@ export default function FirstRunWizard({
                       接続先の URL（Base URL）
                       <input
                         className="set-input"
-                        placeholder="http://localhost:11434/v1 や https://api.example.com/v1"
+                        placeholder="https://api.example.com/v1 や http://localhost:11434/v1"
                         value={provider.baseUrl}
                         onChange={(e) => updateProvider({ baseUrl: e.target.value })}
                       />
                     </label>
                     <p className="set-desc">
-                      {isLocalEndpoint(provider.baseUrl)
-                        ? 'この PC（または家のネットワーク）の中で動かします。外へは何も送りません。API キーは要りません。'
-                        : 'OpenAI 互換の API（/chat/completions に対応したもの）なら使えます。接続先の API キーを入れてください。'}
+                      OpenAI 互換の API（/chat/completions に対応したもの）の URL を入れてください。
                     </p>
                   </>
                 )}
@@ -354,7 +347,7 @@ export default function FirstRunWizard({
                       <input
                         className="set-input"
                         aria-label="モデル"
-                        placeholder={isLocalEndpoint(provider.baseUrl) ? 'llama3.1 など' : 'モデル名（例: deepseek-chat）'}
+                        placeholder="モデル名"
                         value={model}
                         onChange={(e) => {
                           setModel(e.target.value)
