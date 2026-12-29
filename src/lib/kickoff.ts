@@ -18,6 +18,15 @@ const MAX_ASPECTS = 2
 const MIN_CHARACTERS = 1
 const MAX_CHARACTERS = 5
 
+/** 件数の上限。**起案は絞り、利用者の注文で直すときは緩める**（「もう一人足して」を黙って捨てない） */
+interface KickoffLimits {
+  entries: number
+  aspects: number
+  characters: number
+}
+const DRAFT_LIMITS: KickoffLimits = { entries: MAX_ENTRIES, aspects: MAX_ASPECTS, characters: MAX_CHARACTERS }
+const REVISE_LIMITS: KickoffLimits = { entries: 20, aspects: 6, characters: 12 }
+
 /** 話者名の上限（`parseLine` が名前として拾う長さと揃える） */
 const MAX_NAME_LEN = 24
 
@@ -67,7 +76,11 @@ export interface KickoffDraft {
  * 起案結果を素材へ正規化する。読み取れなければ `null`（呼び出し側は空の下書きへ倒す）。
  * `premise` は利用者が書いた一行で、モデルが前提を返さなかった時の埋め草に使う。
  */
-export function normalizeKickoff(raw: unknown, premise: string): KickoffDraft | null {
+export function normalizeKickoff(
+  raw: unknown,
+  premise: string,
+  limits: KickoffLimits = DRAFT_LIMITS,
+): KickoffDraft | null {
   const root = record(raw)
   if (!root) return null
   const w = record(root.world) ?? {}
@@ -100,7 +113,7 @@ export function normalizeKickoff(raw: unknown, premise: string): KickoffDraft | 
       createdAt: now,
       updatedAt: now,
     })
-    if (characters.length >= MAX_CHARACTERS) break
+    if (characters.length >= limits.characters) break
   }
   // 中心人物が居ないものは素材にならない（`focusCharacterId` 未選択＝開始できない）
   if (characters.length < MIN_CHARACTERS) return null
@@ -110,7 +123,7 @@ export function normalizeKickoff(raw: unknown, premise: string): KickoffDraft | 
   const entries: LoreEntry[] = (Array.isArray(w.entries) ? w.entries : [])
     .map((item) => record(item))
     .filter((e): e is Record<string, unknown> => !!e && !!text(e.content) && list(e.keys).length > 0)
-    .slice(0, MAX_ENTRIES)
+    .slice(0, limits.entries)
     .map((e, i) => ({
       id: uid(),
       keys: list(e.keys),
@@ -123,7 +136,7 @@ export function normalizeKickoff(raw: unknown, premise: string): KickoffDraft | 
   const aspects: RelationAspectDef[] = (Array.isArray(w.relationAspects) ? w.relationAspects : [])
     .map((item) => record(item))
     .filter((a): a is Record<string, unknown> => !!a && !!text(a.name))
-    .slice(0, MAX_ASPECTS)
+    .slice(0, limits.aspects)
     .map((a) => ({ id: uid(), name: text(a.name), guidance: text(a.guidance) || undefined }))
   // 次元が空のままだとレビューが stance だけの更新に落ちる（`newWorld` と同じ既定で肩代わりする）
   if (aspects.length === 0) aspects.push({ id: uid(), name: '信頼' })
@@ -153,4 +166,116 @@ export function normalizeKickoff(raw: unknown, premise: string): KickoffDraft | 
   }
 
   return { world, characters, title: name }
+}
+
+/** いまの素材を、起案と同じ形の JSON に戻す（相談して直すとき、下書きとしてモデルへ渡す） */
+export function kickoffJsonOf(world: World, characters: Character[]) {
+  const p = world.startPreset ?? {}
+  return {
+    world: {
+      name: world.name,
+      description: world.description,
+      calendarFormat: world.calendarFormat ?? '',
+      entries: world.entries.map((e) => ({ keys: e.keys, content: e.content })),
+      relationAspects: world.relationAspects.map((a) => ({ name: a.name, guidance: a.guidance ?? '' })),
+      startPreset: {
+        genre: p.genre ?? '',
+        premise: p.premise ?? '',
+        opening: p.opening ?? '',
+        openingTitle: p.openingTitle ?? '',
+        openingSceneNote: p.openingSceneNote ?? '',
+        initialDirective: p.initialDirective ?? '',
+        startNow: p.startNow ?? '',
+      },
+    },
+    characters: characters.map((c) => ({
+      name: c.name,
+      persona: c.persona,
+      speechStyle: c.speechStyle,
+      appearance: c.appearance,
+      exampleDialogues: list(c.exampleDialogues),
+      greeting: c.greeting,
+      tags: c.tags.filter((t) => t !== KICKOFF_TAG),
+    })),
+  }
+}
+
+/** 返ってこなかった欄・空で返ってきた文字列は、元の値で埋める（直しの注文で中身を失わせない） */
+function fillFrom(raw: Record<string, unknown> | undefined, base: object): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...base }
+  for (const key of Object.keys(base)) {
+    const v = raw?.[key]
+    if (v === undefined || v === null) continue
+    if (typeof v === 'string' && !v.trim()) continue
+    out[key] = v
+  }
+  return out
+}
+
+/**
+ * 相談して直した結果を、**元の素材の id を保ったまま**当てる。純関数。
+ * 人物は名前で突き合わせ、名前が変わった人物は同じ並び順の人物の改名とみなす（人数が同じときだけ）。
+ * 起案が扱わない欄（顔・画像タグ・ロアの常時注入など）は元のまま残す。
+ */
+export function applyKickoffRevision(raw: unknown, world: World, characters: Character[]): KickoffDraft | null {
+  const root = record(raw)
+  if (!root) return null
+  const base = kickoffJsonOf(world, characters)
+  const rawWorld = record(root.world)
+  const rawCast = (Array.isArray(root.characters) ? root.characters : [])
+    .map((c) => record(c))
+    .filter((c): c is Record<string, unknown> => !!c && !!compactName(text(c.name)))
+  // 直した中身がどこにも無い返事（説明文だけ等）は失敗として扱う
+  if (!rawWorld && rawCast.length === 0) return null
+
+  const names = new Set(rawCast.map((c) => compactName(text(c.name))))
+  const oldOf = (name: string, i: number): number => {
+    const same = characters.findIndex((c) => compactName(c.name) === name)
+    if (same >= 0) return same
+    const renamed = rawCast.length === characters.length && !names.has(compactName(characters[i].name))
+    return renamed ? i : -1
+  }
+  const cast = rawCast.map((c, i) => {
+    const at = oldOf(compactName(text(c.name)), i)
+    return { old: at >= 0 ? characters[at] : undefined, json: at >= 0 ? fillFrom(c, base.characters[at]) : c }
+  })
+
+  const worldJson = fillFrom(rawWorld, base.world)
+  worldJson.startPreset = fillFrom(record(rawWorld?.startPreset), base.world.startPreset)
+  const next = normalizeKickoff(
+    { world: worldJson, characters: cast.length ? cast.map((c) => c.json) : base.characters },
+    world.startPreset?.premise ?? '',
+    REVISE_LIMITS,
+  )
+  if (!next) return null
+
+  const oldByName = new Map<string, Character>(
+    cast.length
+      ? cast.flatMap((c) => (c.old ? [[compactName(text(c.json.name)), c.old] as const] : []))
+      : characters.map((c) => [compactName(c.name), c] as const),
+  )
+  return {
+    title: next.title,
+    world: {
+      ...world,
+      ...next.world,
+      id: world.id,
+      createdAt: world.createdAt,
+      startPreset: { ...world.startPreset, ...next.world.startPreset },
+      entries: next.world.entries.map((e) => {
+        const old = world.entries.find((o) => o.content === e.content || o.keys.some((k) => e.keys.includes(k)))
+        return old ? { ...e, alwaysOn: old.alwaysOn, enabled: old.enabled } : e
+      }),
+      relationAspects: next.world.relationAspects.map((a) => {
+        const old = world.relationAspects.find((o) => o.name === a.name)
+        return old ? { ...a, id: old.id } : a
+      }),
+    },
+    characters: next.characters.map((c) => {
+      const old = oldByName.get(c.name)
+      return old
+        ? { ...old, ...c, id: old.id, avatar: old.avatar, developments: old.developments, createdAt: old.createdAt }
+        : c
+    }),
+  }
 }

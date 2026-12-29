@@ -1225,11 +1225,77 @@
     width: 100%;
     overflow-x: auto;
   }
+  .se-nav-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
   .session-editor-body .se-panel {
     padding: 14px 2px 2px;
     border-top: 1px solid var(--line);
     border-left: 0;
   }
+}
+
+/* 起案した下書きを AI と相談して直す（物語の設定の「下書き」） */
+.kt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  font-size: var(--fs-13);
+  line-height: 1.8;
+}
+.kt p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kt-draft {
+  max-height: 34vh;
+  overflow-y: auto;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-input);
+}
+.kt-draft h3 {
+  margin: var(--sp-4) 0 var(--sp-1);
+  font-size: var(--fs-13);
+  color: var(--sub);
+}
+.kt-draft h3:first-child {
+  margin-top: 0;
+}
+.kt-draft ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.kt-focus {
+  margin-left: var(--sp-2);
+  color: var(--accent);
+  font-size: var(--fs-12);
+}
+.kt-sub {
+  color: var(--sub);
+}
+.kt-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.kt-request {
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--accent);
+  color: var(--sub);
+}
+.kt-running,
+.kt-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 /* ---------- モデル使用状況（計測。System・PC0） ---------- */

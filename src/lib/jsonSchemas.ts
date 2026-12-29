@@ -168,9 +168,7 @@ export const CHARACTER_DRAFT_SCHEMA: JsonSchemaSpec = {
  * `startPreset` は `World.startPreset` の形に合わせてある＝`startPresetPatch` がそのまま
  * セッションへ流し込める（起案の出口を新設しない）。
  */
-export const KICKOFF_SCHEMA: JsonSchemaSpec = {
-  name: 'story_kickoff',
-  schema: obj({
+const KICKOFF_FIELDS = {
     world: obj({
       name: str,
       description: str,
@@ -200,7 +198,14 @@ export const KICKOFF_SCHEMA: JsonSchemaSpec = {
         tags: arrayOf(str),
       }),
     ),
-  }),
+}
+
+export const KICKOFF_SCHEMA: JsonSchemaSpec = { name: 'story_kickoff', schema: obj(KICKOFF_FIELDS) }
+
+/** 起案を相談しながら直す（`storyKickoffReviseSystem` と対）。同じ形に、利用者への返事だけを足す */
+export const KICKOFF_REVISE_SCHEMA: JsonSchemaSpec = {
+  name: 'story_kickoff_revise',
+  schema: obj({ reply: str, ...KICKOFF_FIELDS }),
 }
 
 /**

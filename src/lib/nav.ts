@@ -178,7 +178,7 @@ export async function startKickoff(premise: string) {
       .setNewEditorId(
         res.sessionId,
         res.error ||
-          '一行から起案した下書きです。世界観・登場人物・導入は「保存」する前に直せます（保存した素材はキャラクターと世界観に「起案」の印つきで残ります）。',
+          '一行から起案した下書きです。思っていたものと違うところは、この「下書き」で AI に伝えて直せます。世界観と登場人物は、キャラクターと世界観に「起案」の印つきで残ります。',
       )
   } finally {
     if (kickoffController === controller) kickoffController = null

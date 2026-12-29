@@ -1259,6 +1259,31 @@ export function storyKickoffUser(premise: string): string {
   return `次の前提から物語の初期設定を起案してください。\n\n【前提】\n${premise.trim()}`
 }
 
+/**
+ * 起案した下書きを、利用者の注文で直す system プロンプト（決定記録 §22）。
+ * 起案の指針をそのまま使い、直し方だけを足す＝書き方の決まりが二つに分かれない。
+ */
+export function storyKickoffReviseSystem(): string {
+  return (
+    storyKickoffSystem() +
+    `\n\n【今回の仕事】\n` +
+    `新しく作るのではなく、すでにある下書きを、利用者の注文に合わせて直します。\n` +
+    `- 出力は {"reply": "利用者への返事", "world": {...}, "characters": [...]} の JSON のみ。world と characters は直した後の**全体**を返す。\n` +
+    `- 注文に関わらない欄は、下書きの文章をそのまま写す。勝手に書き換えない。\n` +
+    `- 注文で変わったことと食い違う欄（導入文・設定項目・ほかの人物の説明・口調の例）は、合わせて直す。\n` +
+    `- 注文と上の指針（人数や件数など）が食い違うときは、注文を優先する。これまでの注文も守り続ける。\n` +
+    `- reply は、どこをどう変えたかを1〜3文で。注文だけでは決めきれない点があれば、ひとまず決めて直したうえで、reply の最後に質問を一つだけ添える。`
+  )
+}
+
+/** 起案の直しの user。下書き全体・これまでの注文・今回の注文を渡す */
+export function storyKickoffReviseUser(draft: unknown, past: string[], request: string): string {
+  const parts = [`【いまの下書き】\n${JSON.stringify(draft)}`]
+  if (past.length) parts.push(`【これまでの注文】\n${past.map((p) => `- ${p}`).join('\n')}`)
+  parts.push(`【今回の注文】\n${request.trim()}`)
+  return parts.join('\n\n')
+}
+
 /** 画像プロンプト起案用の system プロンプト（挿絵・アバター共通） */
 /**
  * 画像プロンプト起案の system。**接続先のプロンプトスタイルで作法を断言させる**。

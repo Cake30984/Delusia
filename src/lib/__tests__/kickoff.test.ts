@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { KICKOFF_SCHEMA } from '../jsonSchemas'
-import { KICKOFF_TAG, normalizeKickoff } from '../kickoff'
+import { KICKOFF_REVISE_SCHEMA, KICKOFF_SCHEMA } from '../jsonSchemas'
+import { applyKickoffRevision, KICKOFF_TAG, kickoffJsonOf, normalizeKickoff } from '../kickoff'
 import { matchCharacterByName } from '../names'
 
 /**
@@ -72,6 +72,7 @@ describe('KICKOFF_SCHEMA', () => {
   it('入れ子まで strict の形（全プロパティ required・additionalProperties:false）', () => {
     expect(KICKOFF_SCHEMA.name).toMatch(/^[a-z0-9_]+$/)
     assertStrict(KICKOFF_SCHEMA.schema)
+    assertStrict(KICKOFF_REVISE_SCHEMA.schema)
   })
 
   it('startPreset の欄が World.startPreset と同じ名前で並ぶ（startPresetPatch がそのまま読める）', () => {
@@ -219,5 +220,57 @@ describe('normalizeKickoff', () => {
     expect(normalizeKickoff({ ...good, characters: [{ name: '  ' }] }, '一行')).toBeNull()
     expect(normalizeKickoff('（説明文だけ返ってきた）', '一行')).toBeNull()
     expect(normalizeKickoff(null, '一行')).toBeNull()
+  })
+})
+
+describe('applyKickoffRevision（相談して直す）', () => {
+  const base = normalizeKickoff(good, '一行')!
+  const json = () => structuredClone(kickoffJsonOf(base.world, base.characters))
+
+  it('そのまま返ってきたら何も変わらない（id も保つ）', () => {
+    const d = applyKickoffRevision(json(), base.world, base.characters)!
+    expect(d.world.id).toBe(base.world.id)
+    expect(d.characters.map((c) => c.id)).toEqual(base.characters.map((c) => c.id))
+    expect(kickoffJsonOf(d.world, d.characters)).toEqual(json())
+  })
+
+  it('改名は同じ人物として扱い、顔と画像タグを残す', () => {
+    const cast = base.characters.map((c, i) => (i ? c : { ...c, avatar: { color: '#123456' }, imagePrompt: '1boy' }))
+    const j = json()
+    j.characters[0].name = '灯野かなた'
+    const c = applyKickoffRevision(j, base.world, cast)!.characters[0]
+    expect(c).toMatchObject({ id: cast[0].id, name: '灯野かなた', avatar: { color: '#123456' }, imagePrompt: '1boy' })
+  })
+
+  it('人物を足す・外す。起案の上限（5人）を超えても捨てない', () => {
+    const j = json()
+    for (let i = 0; i < 5; i++) j.characters.push({ ...j.characters[1], name: `追加${i}` })
+    expect(applyKickoffRevision(j, base.world, base.characters)!.characters).toHaveLength(7)
+    const k = json()
+    k.characters.shift()
+    const d = applyKickoffRevision(k, base.world, base.characters)!
+    expect(d.characters.map((c) => c.id)).toEqual([base.characters[1].id])
+  })
+
+  it('欠けた欄・空の欄は元の値で埋める', () => {
+    const d = applyKickoffRevision(
+      { world: { name: '', description: '変えた説明' }, characters: [{ name: '磯貝ふゆ', persona: '変えた' }] },
+      base.world,
+      base.characters,
+    )!
+    expect(d.world.name).toBe(base.world.name)
+    expect(d.world.description).toBe('変えた説明')
+    expect(d.world.startPreset?.opening).toBe(base.world.startPreset?.opening)
+    expect(d.characters[0]).toMatchObject({ persona: '変えた', speechStyle: base.characters[1].speechStyle })
+  })
+
+  it('ロアの常時注入の設定を戻さない', () => {
+    const w = { ...base.world, entries: base.world.entries.map((e) => ({ ...e, alwaysOn: true })) }
+    expect(applyKickoffRevision(json(), w, base.characters)!.world.entries.every((e) => e.alwaysOn)).toBe(true)
+  })
+
+  it('下書きが入っていない返事は null', () => {
+    expect(applyKickoffRevision({ reply: 'わかりました' }, base.world, base.characters)).toBeNull()
+    expect(applyKickoffRevision(null, base.world, base.characters)).toBeNull()
   })
 })

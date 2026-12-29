@@ -115,6 +115,8 @@ import {
   reviewSystem,
   storyKickoffSystem,
   storyKickoffUser,
+  storyKickoffReviseSystem,
+  storyKickoffReviseUser,
   trackerSystem,
   SCENE_START_PROMPT,
   selectRawScenes,
@@ -129,6 +131,7 @@ import {
   INTERLUDE_REFLECT_SCHEMA,
   jsonModeFor,
   KICKOFF_SCHEMA,
+  KICKOFF_REVISE_SCHEMA,
   NEXT_SCENE_SCHEMA,
   reviewSchema,
 } from './lib/jsonSchemas'
@@ -144,7 +147,7 @@ import {
   starterSessionSeed,
   starterWorld,
 } from './starter'
-import { normalizeKickoff } from './lib/kickoff'
+import { applyKickoffRevision, KICKOFF_TAG, kickoffJsonOf, normalizeKickoff } from './lib/kickoff'
 import { resolveCallTuning, type CallTuning, type CallTuningMap } from './lib/callTuning'
 import { RECOMMENDED_MODELS } from './lib/recommendedModels'
 
@@ -771,6 +774,46 @@ export interface KickoffResult {
   error?: string
 }
 
+/** 起案の下書き一式。相談して直す前の状態に戻すために持つ（画面を閉じるまで） */
+export interface KickoffSnapshot {
+  world: World
+  characters: Character[]
+  session: Pick<
+    Session,
+    'title' | 'characterIds' | 'focusCharacterId' | 'story' | 'authorNote' | 'state' | 'newCharacterPolicy'
+  >
+}
+
+/** 起案を相談して直した結果。中止は `{}`、失敗は `error` だけ */
+export interface KickoffReviseResult {
+  /** 直す前の下書き */
+  before?: KickoffSnapshot
+  after?: KickoffSnapshot
+  /** AI からの返事（どこを変えたか・質問） */
+  reply?: string
+  error?: string
+}
+
+/**
+ * 起案した下書きを AI と相談して直せるか。**まだ書き始めていない物語で、素材がこの物語だけの起案のとき**に限る
+ * ＝手で育てた素材や、ほかの物語で使っている素材を書き換えない。
+ */
+export function canReviseKickoff(
+  d: Session,
+  st: { worlds: World[]; characters: Character[]; sessions: Session[] },
+): boolean {
+  if (d.mode !== 'story' || !d.worldId || !d.characterIds.length) return false
+  if (!d.characterIds.includes(d.focusCharacterId)) return false
+  const live = st.sessions.find((s) => s.id === d.id)
+  if (!live || live.messages.length > 0) return false
+  if (!st.worlds.some((w) => w.id === d.worldId)) return false
+  const cast = d.characterIds.map((id) => st.characters.find((c) => c.id === id))
+  if (!cast.every((c) => c?.tags.includes(KICKOFF_TAG))) return false
+  return !st.sessions.some(
+    (s) => s.id !== d.id && (s.worldId === d.worldId || s.characterIds.some((id) => d.characterIds.includes(id))),
+  )
+}
+
 /** レビュー呼び出しの表示名（進行表示に出す。何を作っている最中かが分かる粒度にする） */
 const REVIEW_CALL_LABEL: Record<ReviewPart, string> = {
   a: 'あらすじ・次シーンの候補',
@@ -971,6 +1014,19 @@ interface AppState {
    * `signal` で中止した場合だけ `sessionId: null`（何も作らない）。
    */
   kickoffStory: (premise: string, signal?: AbortSignal) => Promise<KickoffResult>
+  /**
+   * 起案した下書きを、利用者の注文で直す（書き始める前だけ。`canReviseKickoff`）。1注文＝1呼び出し。
+   * `draft` は設定画面で編集中の値＝未保存の手直しも土台にする。直した結果はその場で素材と物語へ書く。
+   * 外れた人物はキャラクターの一覧に残す（消さない）。
+   */
+  reviseKickoff: (
+    draft: Session,
+    past: string[],
+    request: string,
+    signal?: AbortSignal,
+  ) => Promise<KickoffReviseResult>
+  /** 下書き一式を書き戻す（「ひとつ前に戻す」） */
+  restoreKickoff: (sessionId: string, snap: KickoffSnapshot) => void
   deleteSession: (id: string) => void
   setActive: (id: string) => void
   updateSession: (id: string, patch: Partial<Session>) => void
@@ -2556,6 +2612,125 @@ export const useStore = create<AppState>()(
             sessionId,
           })
           return { sessionId, worldId: draft.world.id, characterIds }
+        },
+
+        reviseKickoff: async (draft, past, request, signal) => {
+          if (!request.trim()) return {}
+          if (!canReviseKickoff(draft, get())) {
+            return { error: 'この物語は、もう相談して直せません（書き始めているか、素材をほかの物語でも使っています）。' }
+          }
+          const liveWorld = get().worlds.find((w) => w.id === draft.worldId)!
+          // 設定画面での手直しを開始テンプレートへ重ねる＝モデルには「いま画面に見えている下書き」を渡す
+          const world: World = {
+            ...liveWorld,
+            startPreset: {
+              ...liveWorld.startPreset,
+              genre: draft.story.genre,
+              premise: draft.story.premise,
+              opening: draft.story.opening,
+              openingTitle: draft.story.openingTitle,
+              initialDirective: draft.story.initialDirective,
+              startNow: draft.state.now,
+              authorNote: draft.authorNote,
+              newCharacterPolicy: draft.newCharacterPolicy,
+              // 予定は起案が扱わない。写し直すと手直しが戻るので、いまの値をそのまま使う
+              initialPending: undefined,
+            },
+          }
+          // 先頭が中心人物、という起案の約束に並べ直す
+          const ids = [draft.focusCharacterId, ...draft.characterIds.filter((id) => id !== draft.focusCharacterId)]
+          const characters = ids.map((id) => get().characters.find((c) => c.id === id)!)
+
+          const modelRef = get().defaultModelRef || DEFAULT_MODEL
+          const { provider, model } = parseModelRef(modelRef, get().providers)
+          if (!isProviderUsable(provider) || !model) return { error: providerUnusableMessage(provider) }
+
+          const t0 = performance.now()
+          let res
+          try {
+            res = await streamChat(
+              {
+                provider,
+                model,
+                messages: [
+                  { role: 'system', content: storyKickoffReviseSystem() },
+                  { role: 'user', content: storyKickoffReviseUser(kickoffJsonOf(world, characters), past, request) },
+                ],
+                temperature: 0.7,
+                ...callTuningFor('kickoff', 6000, provider, model),
+                signal,
+                jsonSchema: KICKOFF_REVISE_SCHEMA,
+                jsonMode: jsonModeFor(model, get().modelsByProvider[provider.id]),
+              },
+              () => {},
+            )
+          } catch (e) {
+            if ((e as Error).name === 'AbortError') return {}
+            return { error: `直せませんでした: ${(e as Error).message}` }
+          }
+          if (signal?.aborted) return {}
+          get().recordUsage({
+            kind: 'kickoff',
+            modelRef,
+            upstream: res.usage?.upstream,
+            promptTokens: res.usage?.promptTokens ?? 0,
+            cachedTokens: res.usage?.cachedTokens ?? 0,
+            completionTokens: res.usage?.completionTokens ?? 0,
+            cost: res.usage?.cost,
+            ms: performance.now() - t0,
+            sessionId: draft.id,
+          })
+
+          // 途中で切れた JSON は修復されて「一部だけの下書き」に見えることがあるので、当てずに知らせる
+          if (res.finishReason === 'length') {
+            return {
+              error:
+                '出力の上限に達して、途中で切れました。設定の「AI 呼び出しの詳細設定」で「物語の起案」の上限を「上限なし」にするか、推論を「オフ」にしてください。下書きは変えていません。',
+            }
+          }
+          const raw = extractJson<Record<string, unknown>>(res.text)
+          const next = applyKickoffRevision(raw, world, characters)
+          if (!next) return { error: '返事を読み取れませんでした。下書きは変えていません。もう一度お試しください。' }
+          // 待っている間に書き始めた・素材を消した場合は当てない
+          if (!canReviseKickoff(draft, get())) {
+            return { error: '待っている間に物語か素材が変わったため、直した内容は使いませんでした。' }
+          }
+
+          const pick = (s: Session): KickoffSnapshot['session'] => ({
+            title: s.title,
+            characterIds: s.characterIds,
+            focusCharacterId: s.focusCharacterId,
+            story: s.story,
+            authorNote: s.authorNote,
+            state: s.state,
+            newCharacterPolicy: s.newCharacterPolicy,
+          })
+          const before: KickoffSnapshot = { world: liveWorld, characters, session: pick(draft) }
+          const characterIds = next.characters.map((c) => c.id)
+          const after: KickoffSnapshot = {
+            world: {
+              ...next.world,
+              startPreset: { ...next.world.startPreset, initialPending: liveWorld.startPreset?.initialPending },
+            },
+            characters: next.characters,
+            session: pick({
+              ...draft,
+              // 題は世界観の名前から付けたもの。利用者が付け直していたら触らない
+              title: draft.title === liveWorld.name ? next.title : draft.title,
+              characterIds,
+              focusCharacterId: characterIds[0],
+              ...startPresetPatch(draft, next.world, true),
+            }),
+          }
+          get().restoreKickoff(draft.id, after)
+          const reply = typeof raw?.reply === 'string' ? raw.reply.trim() : ''
+          return { before, after, reply: reply || '下書きを直しました。' }
+        },
+
+        restoreKickoff: (sessionId, snap) => {
+          get().upsertWorld(snap.world)
+          for (const c of snap.characters) get().upsertCharacter(c)
+          get().updateSession(sessionId, snap.session)
         },
 
         deleteSession: (id) => {

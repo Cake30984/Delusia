@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { currentScene, hasStartPreset, startPresetPatch, storeActions, useStore } from '../store'
+import { canReviseKickoff, currentScene, hasStartPreset, startPresetPatch, storeActions, useStore } from '../store'
 import { modelRefLabel } from '../lib/providers'
 import { appConfirm } from '../lib/dialogs'
 import type { Session } from '../types'
@@ -7,11 +7,13 @@ import ModelPicker from './ModelPicker'
 import EntityAvatar from './EntityAvatar'
 import CassetteEditor from './CassetteEditor'
 import ModalShell from './ModalShell'
+import KickoffTalk from './KickoffTalk'
 import { Icon, type IconName } from './icons'
 
 type PickerTarget = 'main' | 'review' | 'choices'
-/** FB8-E3: 「基本＝誰と・どの世界で」「物語＝どう始まるか」「進行」「AIと出力」の4タブ */
-type Tab = 'basic' | 'story' | 'progress' | 'ai'
+/** FB8-E3: 「基本＝誰と・どの世界で」「物語＝どう始まるか」「進行」「AIと出力」の4タブ。
+ * 起案した下書きで、まだ書き始めていない間だけ、先頭に「下書き」（AI と相談して直す）が付く */
+type Tab = 'draft' | 'basic' | 'story' | 'progress' | 'ai'
 
 interface Props {
   session: Session
@@ -29,10 +31,14 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
   const providers = useStore((st) => st.providers)
   const { updateSession, setView } = storeActions()
   const [d, setD] = useState<Session>(session)
-  const [tab, setTab] = useState<Tab>('basic')
+  const [tab, setTab] = useState<Tab>(() => (canReviseKickoff(session, useStore.getState()) ? 'draft' : 'basic'))
+  /** AI が下書きを直している最中。返ってきた内容で上書きするので、その間はほかの欄を触らせない */
+  const [talking, setTalking] = useState(false)
   const [pickerTarget, setPickerTarget] = useState<PickerTarget | null>(null)
   const [showCardModal, setShowCardModal] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const canTalk = useStore((st) => canReviseKickoff(d, st))
+  const shownTab: Tab = tab === 'draft' && !canTalk && !talking ? 'basic' : tab
   const patch = (p: Partial<Session>) => {
     setD((s) => ({ ...s, ...p }))
     setDirty(true)
@@ -92,20 +98,21 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
     <ModalShell
       title="物語の設定"
       onClose={onClose}
-      dirty={dirty}
+      dirty={dirty || talking}
+      discardMessage={talking ? 'AI が下書きを直しています。止めて閉じますか？' : undefined}
       wide
       scrollableBody
       bodyClassName="session-editor-body"
       footer={
         <>
-          <button className="btn" onClick={() => setShowCardModal(true)} title="この設定を種にゲームカセットを作る">
+          <button className="btn" disabled={talking} onClick={() => setShowCardModal(true)} title="この設定を種にゲームカセットを作る">
             <Icon name="library-big" size={14} /> カセットにする…
           </button>
           <div style={{ flex: 1 }} />
           <button className="btn" onClick={onClose}>
             キャンセル
           </button>
-          <button className="btn primary" onClick={save}>
+          <button className="btn primary" onClick={save} disabled={talking}>
             保存
           </button>
         </>
@@ -116,6 +123,7 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
             <nav className="se-nav">
               {(
                 [
+                  ...(canTalk || talking ? [{ key: 'draft', label: '下書き', icon: 'pencil' }] : []),
                   { key: 'basic', label: '基本', icon: 'settings' },
                   ...(d.mode === 'story' ? [{ key: 'story', label: '物語', icon: 'book-open' }] : []),
                   { key: 'progress', label: '進行', icon: 'hourglass' },
@@ -124,7 +132,8 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
               ).map(({ key, label, icon }) => (
                 <button
                   key={key}
-                  className={'se-nav-btn' + (tab === key ? ' on' : '')}
+                  className={'se-nav-btn' + (shownTab === key ? ' on' : '')}
+                  disabled={talking && key !== 'draft'}
                   onClick={() => setTab(key)}
                 >
                   <Icon name={icon} size={16} />
@@ -143,7 +152,22 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
             </p>
           )}
 
-          {tab === 'basic' && (
+          {/* 相談の記録を残すため、ほかのタブを見ている間も外さない */}
+          {(canTalk || talking) && (
+            <div hidden={shownTab !== 'draft'}>
+              <KickoffTalk
+                draft={d}
+                onRunning={setTalking}
+                onApplied={(p) => {
+                  // 直した結果は store へ書き済み＝編集中の値を追いつかせるだけ（未保存の扱いにしない）
+                  setD((s) => ({ ...s, ...p }))
+                  setDirty(false)
+                }}
+              />
+            </div>
+          )}
+
+          {shownTab === 'basic' && (
             <>
               <div className="field">
                 <label>タイトル</label>
@@ -281,7 +305,7 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
           )}
 
           {/* 物語タブ（FB8-E3: 物語モード固有＝どう始まり・何を守るか） */}
-          {tab === 'story' && d.mode === 'story' && (
+          {shownTab === 'story' && d.mode === 'story' && (
             <>
                   <div className="field">
                     <label>ジャンル・トーン</label>
@@ -358,7 +382,7 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
             </>
           )}
 
-          {tab === 'progress' && (
+          {shownTab === 'progress' && (
             <>
               {/* 現在時刻（§2.1。自由文字列＝コードは解釈しない） */}
               <div className="field">
@@ -402,7 +426,7 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
             </>
           )}
 
-          {tab === 'ai' && (
+          {shownTab === 'ai' && (
             <>
               {/* 本編モデル（FB8-E3: メニューの「モデル:」項目から設定画面へ一本化） */}
               <div className="field">

@@ -223,3 +223,65 @@ describe('kickoffStory', () => {
     expect(useStore.getState().sessions).toHaveLength(0)
   })
 })
+
+describe('reviseKickoff（起案を相談して直す）', () => {
+  const start = async () => {
+    const { sessionId } = await useStore.getState().kickoffStory('一行')
+    return useStore.getState().sessions.find((s) => s.id === sessionId)!
+  }
+  const revised = () => {
+    const k = structuredClone(KICKOFF)
+    k.characters[0].name = '灯野みなと'
+    k.characters[0].persona = '気弱な二十歳。'
+    k.world.startPreset.opening = '　直した書き出し。'
+    return JSON.stringify({ reply: '気弱にしました。', ...k })
+  }
+
+  it('同じ素材と物語を直し、手直しとこれまでの注文も渡す。元に戻せる', async () => {
+    const s = await start()
+    const draft = { ...s, story: { ...s.story, genre: '手で直したジャンル' }, authorNote: '手で書いたメモ' }
+    streamImpl = respond(revised())
+    const res = await useStore.getState().reviseKickoff(draft, ['前の注文'], '気弱にして')
+    expect(res.reply).toBe('気弱にしました。')
+    const user = seenParams[seenParams.length - 1].messages[1].content as string
+    expect(user).toContain('手で直したジャンル')
+    expect(user).toContain('- 前の注文')
+    expect(user).toContain('気弱にして')
+
+    const st = useStore.getState()
+    const now = st.sessions.find((x) => x.id === s.id)!
+    expect(st.worlds).toHaveLength(1)
+    expect(st.characters).toHaveLength(2)
+    expect(now.characterIds).toEqual(s.characterIds)
+    expect(now.story.opening).toBe('直した書き出し。')
+    expect(now.authorNote).toBe('手で書いたメモ')
+    expect(st.characters.find((c) => c.id === s.focusCharacterId)?.persona).toBe('気弱な二十歳。')
+
+    st.restoreKickoff(s.id, res.before!)
+    const back = useStore.getState()
+    expect(back.sessions.find((x) => x.id === s.id)!.story.opening).toBe(s.story.opening)
+    expect(back.characters.find((c) => c.id === s.focusCharacterId)?.persona).toBe('二十歳。')
+  })
+
+  it('途中で切れた・読めない返事では下書きを変えない', async () => {
+    const s = await start()
+    const before = useStore.getState().worlds
+    streamImpl = async () => ({ text: revised(), finishReason: 'length' })
+    expect((await useStore.getState().reviseKickoff(s, [], '直して')).error).toContain('上限')
+    streamImpl = respond('わかりました')
+    expect((await useStore.getState().reviseKickoff(s, [], '直して')).error).toBeTruthy()
+    expect(useStore.getState().worlds).toBe(before)
+  })
+
+  it('書き始めた物語・素材をほかの物語でも使っている場合は呼び出さない', async () => {
+    const s = await start()
+    const n = seenParams.length
+    useStore.setState((st) => ({ sessions: [...st.sessions, { ...s, id: 'other' }] }))
+    expect((await useStore.getState().reviseKickoff(s, [], '直して')).error).toBeTruthy()
+    useStore.setState({
+      sessions: [{ ...s, messages: [{ id: 'm', role: 'assistant', content: '本文', createdAt: 0 }] }],
+    })
+    expect((await useStore.getState().reviseKickoff(s, [], '直して')).error).toBeTruthy()
+    expect(seenParams).toHaveLength(n)
+  })
+})
