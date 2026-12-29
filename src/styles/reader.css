@@ -637,6 +637,18 @@ button.margin-note:hover {
   color: var(--accent);
   font-weight: 700;
 }
+.nm-autowrap .nm-chip {
+  cursor: pointer;
+}
+.nm-autowrap input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+.next-move .nm-chips.nm-autowrap .nm-note {
+  flex: 1;
+  min-width: 180px;
+  text-align: left;
+}
 .nm-subs {
   display: flex;
   align-items: center;

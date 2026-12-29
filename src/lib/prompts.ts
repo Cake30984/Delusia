@@ -351,9 +351,10 @@ function depthZeroContent(
     }
   }
 
-  // **章の長さを理由にした「締めろ」の指示をここへ足さない**（決定記録 §22）。閾値を超えたあと毎回付き、
-  // しかも読者の指示より後ろに並ぶので、「このまま続けて」と頼んでも締めようとし続けた。
-  // 区切りは読者が決める（`PACE_WRAP_PROMPT`＝〈区切りまで書く〉と〈章を閉じる〉）。
+  // 章の長さを理由にした締めの指示は、**読者が長さを決め、画面で「自動でまとめる」が選ばれている間だけ**足す
+  // （決定記録 §23）。読者に見えない形・外せない形で足さない——以前は黙って毎回付き、読者の指示より
+  // 後ろに並ぶので、「このまま続けて」と頼んでも締めようとし続けた（§22）。
+  if (autoWrapOf(session) === 'on') parts.push(AUTO_WRAP_PROMPT)
 
   // 形式の再掲（system の詳細な指示から遠ざかった分の押さえ。短く）
   parts.push(
@@ -617,6 +618,35 @@ export function sceneCharsOf(session: Session): number {
   return session.messages
     .filter((m) => m.sceneId === sceneId && isStoryText(m))
     .reduce((sum, m) => sum + countChars(m.content), 0)
+}
+
+/**
+ * 設定した長さを超えた章で、本編の末尾（深さ0）に足すまとめの指示（決定記録 §23）。
+ * 読者の指示より後ろに並ぶので、指示の方を先に果たすよう文面で言う。
+ */
+export const AUTO_WRAP_PROMPT =
+  '【章のまとめ】\nこの章は読者が決めた長さに達しています。新しい事件・人物・話題を持ち込まず、' +
+  '次の1〜2回の応答で、いま起きていることに区切りをつけて着地させてください。' +
+  '教訓や総括では終えず、人物の動作や会話で終えます。直前に読者からの具体的な指示があれば、それを先に果たします。'
+
+/**
+ * いまの章の「自動でまとめる」の状態。**画面の表示と、送る指示の両方がこの1つの判定を見る**
+ * （＝選ばれて見えていない指示は送られない）。
+ * - `none`: 長さを決めていない・まだ届いていない・完結済み
+ * - `on` / `off`: 届いている。`off` は読者がこの章では外した
+ */
+export function autoWrapOf(session: Session): 'none' | 'on' | 'off' {
+  if (!session.sceneGoalChars || session.ending) return 'none'
+  // まだ返事の付いていない発言は数えない。数えると、ロールプレイで送った発言そのものが長さを超えさせ、
+  // 画面に出ていなかった指示が付く
+  let end = session.messages.length
+  while (end > 0) {
+    const m = session.messages[end - 1]
+    if (m.role === 'assistant' && m.content.trim()) break
+    end--
+  }
+  if (sceneCharsOf({ ...session, messages: session.messages.slice(0, end) }) < session.sceneGoalChars) return 'none'
+  return session.autoWrapOffSceneId && session.autoWrapOffSceneId === session.currentSceneId ? 'off' : 'on'
 }
 
 /** 指示の本文を、API へ送る枠付きテキストへ変換する */

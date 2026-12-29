@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { storeActions, useStore } from '../../store'
-import { sceneCharsOf } from '../../lib/prompts'
+import { autoWrapOf, sceneCharsOf } from '../../lib/prompts'
 import { lengthLevel } from '../../lib/tokens'
 import { useIsMobile, useOverlays, openSettings } from '../../lib/nav'
 import { appConfirm } from '../../lib/dialogs'
@@ -47,6 +47,7 @@ export default function NextMove({ session, participants, groupMode, speaker, se
     clearError,
     setView,
     cancelReview,
+    updateSession,
   } = storeActions()
   const { setReaderModal } = useOverlays()
   const mobile = useIsMobile()
@@ -90,8 +91,10 @@ export default function NextMove({ session, participants, groupMode, speaker, se
 
   // 閉じどきの目安。知らせるだけで、書き手には何も伝えない（決定記録 §22）。分量は文字数で見せる（F5）
   const lenLvl = lengthLevel(sceneCharsOf(session))
+  // 読者が章の長さを決めていれば、この案内の代わりに「自動でまとめる」を入力欄の上へ出す（§23）
+  const autoWrap = autoWrapOf(session)
   const showWrapHint =
-    story && lenLvl === 'high' && !isStreaming && !isReviewing && !!scene && !ended && wrapHintHiddenFor !== scene.id
+    story && !session.sceneGoalChars && lenLvl === 'high' && !isStreaming && !isReviewing && !!scene && !ended && wrapHintHiddenFor !== scene.id
 
   const showChoices =
     !isStreaming && !isGeneratingChoices && lastMsg?.role === 'assistant' && !!lastMsg.choices?.length
@@ -204,6 +207,25 @@ export default function NextMove({ session, participants, groupMode, speaker, se
   }
 
   const directiveInput = (
+    <>
+    {/* まとめの指示が付いている間は必ず見せ、ここで外せる（決定記録 §23）。外すのはこの章だけ */}
+    {autoWrap !== 'none' && scene && (
+      <div className="nm-chips nm-autowrap">
+        <label className={'nm-chip' + (autoWrap === 'on' ? ' on' : '')}>
+          <input
+            type="checkbox"
+            checked={autoWrap === 'on'}
+            onChange={(e) => updateSession(session.id, { autoWrapOffSceneId: e.target.checked ? undefined : scene.id })}
+          />
+          自動でまとめる
+        </label>
+        <span className="nm-note">
+          {autoWrap === 'on'
+            ? `${session.sceneGoalChars!.toLocaleString()}字を超えたので、続きはこの章をまとめる方へ書きます。まだ続けたいときは外してください。`
+            : 'この章はまとめずに続けます。'}
+        </span>
+      </div>
+    )}
     <div className="nm-input">
       <textarea
         ref={taRef}
@@ -234,6 +256,7 @@ export default function NextMove({ session, participants, groupMode, speaker, se
         </button>
       )}
     </div>
+    </>
   )
 
   const choices = (

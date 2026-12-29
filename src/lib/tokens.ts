@@ -39,11 +39,14 @@ export function countChars(text: string): number {
 
 /**
  * 章の「閉じどき」の目安（**本文の文字数**）。1シーン＝3〜5千字で一区切りを想定する。
- * **画面で知らせるだけで、本編のプロンプトには何も足さない**（決定記録 §22。自動の締めの指示は、
- * 一度超えると毎回付いて読者の「続けて」に勝ってしまった）。閉じるかどうかは読者が決める。
+ * **画面で知らせるだけで、本編のプロンプトには何も足さない**（決定記録 §22）。
+ * 読者が自分で長さを決めた物語（`Session.sceneGoalChars`）では、こちらではなくその値を使う（§23）。
  */
 export const SCENE_WIND_DOWN_CHARS = 3000
 export const SCENE_WRAP_UP_CHARS = 4500
+
+/** 「自動でまとめる」長さ（`Session.sceneGoalChars`）の入力範囲と、オンにしたときの初期値 */
+export const SCENE_GOAL_CHARS = { min: 500, max: 50000, step: 500, initial: 5000 }
 
 /**
  * 原文（要約ではなく本文そのもの）で送るシーン群のトークン予算（PC3）。

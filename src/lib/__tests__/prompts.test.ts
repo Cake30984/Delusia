@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  AUTO_WRAP_PROMPT,
+  autoWrapOf,
   buildMessages,
   buildSystemPrompt,
   choicesMessages,
@@ -157,7 +159,7 @@ describe('小説形式の文体ルール（物語モードとロールプレイ�
     }
   })
 
-  it('章がどれだけ長くなっても、締めろという指示を足さない', () => {
+  it('長さを決めていなければ、章がどれだけ長くなっても締めろという指示を足さない', () => {
     const at = (chars: number) => {
       const s = makeSession({
         ...novelSession('story'),
@@ -172,6 +174,51 @@ describe('小説形式の文体ルール（物語モードとロールプレイ�
 
   it('〈区切りまで書く〉は本文ではない進行マーカーとして扱う', () => {
     expect(isMarkerContent(PACE_PROMPTS.wrap)).toBe(true)
+  })
+})
+
+describe('自動でまとめる（章の長さを決めた物語だけ）', () => {
+  const at = (chars: number, over: Partial<Parameters<typeof makeSession>[0]> = {}) =>
+    makeSession({
+      mode: 'story',
+      narrativeStyle: 'novel',
+      scenes: [makeScene({ id: 's1' })],
+      currentSceneId: 's1',
+      sceneGoalChars: 1000,
+      messages: [makeMessage({ role: 'assistant', sceneId: 's1', content: body(chars) })],
+      ...over,
+    })
+  const tail = (s: ReturnType<typeof at>) =>
+    buildMessages(s, makeRefs({ currentSceneId: s.currentSceneId })).slice(-1)[0].content
+
+  it('決めた長さに届くまでは付かず、届いたら付く', () => {
+    expect(autoWrapOf(at(999))).toBe('none')
+    expect(tail(at(999))).not.toContain(AUTO_WRAP_PROMPT)
+    expect(autoWrapOf(at(1000))).toBe('on')
+    expect(tail(at(1000))).toContain(AUTO_WRAP_PROMPT)
+  })
+
+  it('この章で外したら付かない。次の章ではまた付く', () => {
+    const off = at(1000, { autoWrapOffSceneId: 's1' })
+    expect(autoWrapOf(off)).toBe('off')
+    expect(tail(off)).not.toContain(AUTO_WRAP_PROMPT)
+    const next = at(0, {
+      autoWrapOffSceneId: 's1',
+      scenes: [makeScene({ id: 's1' }), makeScene({ id: 's2' })],
+      currentSceneId: 's2',
+      messages: [makeMessage({ role: 'assistant', sceneId: 's2', content: body(1000) })],
+    })
+    expect(autoWrapOf(next)).toBe('on')
+  })
+
+  it('送ったばかりの発言が長さを超えさせても、画面に出ていない指示は付けない', () => {
+    const s = at(900, { mode: 'roleplay' })
+    s.messages = [...s.messages, makeMessage({ id: 'u', role: 'user', sceneId: 's1', content: body(200) })]
+    expect(autoWrapOf(s)).toBe('none')
+  })
+
+  it('完結した物語（エピローグ）には付けない', () => {
+    expect(autoWrapOf(at(2000, { ending: { title: '終', decidedAt: 1 } as never }))).toBe('none')
   })
 })
 
