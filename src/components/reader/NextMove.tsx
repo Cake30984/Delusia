@@ -88,7 +88,7 @@ export default function NextMove({ session, participants, groupMode, speaker, se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isStreaming])
 
-  // 締め時の目安（prompts.ts のペース制御ナッジと共通判定）。分量は文字数で見せる（F5）
+  // 閉じどきの目安。知らせるだけで、書き手には何も伝えない（決定記録 §22）。分量は文字数で見せる（F5）
   const lenLvl = lengthLevel(sceneCharsOf(session))
   const showWrapHint =
     story && lenLvl === 'high' && !isStreaming && !isReviewing && !!scene && !ended && wrapHintHiddenFor !== scene.id
@@ -262,10 +262,17 @@ export default function NextMove({ session, participants, groupMode, speaker, se
   const banners = (
     <>
       {reviewBanner}
-      {/* 締め時の提案（FB5-①c）。ペース制御ナッジと同じ閾値で「章を閉じる」を後押しする */}
+      {/* 章が長くなったときの提案（FB5-①c）。締めるかどうかは読者が決める＝無視して続ければそのまま続く */}
       {showWrapHint && scene && (
         <div className="nm-hint">
-          <span>章が長くなってきました。区切りのいいところで閉じるのがおすすめです。</span>
+          <span>章が長くなってきました。このまま続けることも、区切りをつけて閉じることもできます。</span>
+          <button
+            className="nm-link"
+            onClick={() => void continueStory(effectiveSpeaker, 'wrap')}
+            title="いまの場面に区切りがつくところまで書かせる（この1回だけ）"
+          >
+            区切りまで書く
+          </button>
           <button className="nm-link" onClick={() => void prepareSceneReview()}>
             この章を閉じる
           </button>

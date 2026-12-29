@@ -12,6 +12,9 @@ import {
   LEGACY_SCENE_START_PROMPT,
   PACE_DETAIL_PROMPT,
   PACE_SKIP_PROMPT,
+  PACE_PROMPTS,
+  PROSE_RULES,
+  NO_RETELLING_RULE,
   premiseLeadText,
   reviewSystem,
   SCENE_START_PROMPT,
@@ -125,11 +128,11 @@ describe('小説形式の文体ルール（物語モードとロールプレイ�
     expect(out).not.toContain('選択の余地')
     expect(out).not.toContain('（ユーザー）')
     expect(depthZeroOf('story')).toContain(
-      '（直前の続きから、言い直さずに1〜3段落。地の文とセリフ「」を織り交ぜ、行頭に話者名のラベルは付けない。）',
+      '（直前の続きから、言い直さずに1〜3段落。地の文とセリフ「」を織り交ぜ、行頭に話者名のラベルは付けない。',
     )
   })
 
-  it('ロールプレイは従来の文面のまま（利用者が中心人物を演じる）', () => {
+  it('ロールプレイは進め方の指示が別（利用者が中心人物を演じる）', () => {
     const out = buildSystemPrompt(novelSession('roleplay'), refs)
     expect(out).toContain(
       '- 1回の応答で1〜3段落。情景→会話→展開、と流れを作り、物語を前へ進めてください。\n' +
@@ -138,8 +141,37 @@ describe('小説形式の文体ルール（物語モードとロールプレイ�
         '- ユーザー入力は物語への介入・行動として自然に地の文へ取り込んでください。メタ発言は避けてください。',
     )
     expect(depthZeroOf('roleplay')).toContain(
-      '（地の文とセリフ「」を織り交ぜて1〜3段落。行頭に話者名のラベルは付けない。）',
+      '（地の文とセリフ「」を織り交ぜて1〜3段落。行頭に話者名のラベルは付けない。',
     )
+  })
+
+  it('文章の癖と、既知の話の繰り返しを抑える指示は小説形式だけに入る', () => {
+    for (const mode of ['story', 'roleplay'] as const) {
+      const out = buildSystemPrompt(novelSession(mode), refs)
+      expect(out).toContain(PROSE_RULES)
+      expect(out).toContain(NO_RETELLING_RULE)
+      expect(depthZeroOf(mode)).toContain('短い文の連なりでも真似ず')
+      const chat = { ...novelSession(mode), narrativeStyle: 'chat' as const }
+      expect(buildSystemPrompt(chat, refs)).not.toContain(PROSE_RULES)
+      expect(buildMessages(chat, refs).slice(-1)[0]?.content).not.toContain('短い文の連なりでも真似ず')
+    }
+  })
+
+  it('章がどれだけ長くなっても、締めろという指示を足さない', () => {
+    const at = (chars: number) => {
+      const s = makeSession({
+        ...novelSession('story'),
+        scenes: [makeScene({ id: 's1' })],
+        currentSceneId: 's1',
+        messages: [makeMessage({ role: 'assistant', sceneId: 's1', content: 'あ'.repeat(chars) })],
+      })
+      return buildMessages(s, makeRefs({ characters: [focus], focus, currentSceneId: 's1' })).slice(-1)[0]?.content
+    }
+    expect(at(20000)).toBe(at(10))
+  })
+
+  it('〈区切りまで書く〉は本文ではない進行マーカーとして扱う', () => {
+    expect(isMarkerContent(PACE_PROMPTS.wrap)).toBe(true)
   })
 })
 
