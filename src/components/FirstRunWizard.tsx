@@ -8,7 +8,6 @@ import { RECOMMENDED_MODELS } from '../lib/recommendedModels'
 import { startKickoff, useIsMobile, useOverlays } from '../lib/nav'
 import type { Provider, ProviderKind } from '../types'
 import ModelPicker from './ModelPicker'
-import HelpDetails from './HelpDetails'
 
 type PathId = 'openrouter' | 'custom'
 
@@ -299,7 +298,7 @@ export default function FirstRunWizard({
                   </>
                 )}
                 {/* P5: ブラウザ版はページとローカルサーバの間に CORS があるので、サーバ側の設定が要る */}
-                {oauthLeavesPage && isLocalEndpoint(provider.baseUrl) && <LocalCorsHelp />}
+                {oauthLeavesPage && isLocalEndpoint(provider.baseUrl) && <LocalCorsNote />}
 
                 {isOAuthPath ? (
                   <p className="set-desc">
@@ -440,35 +439,15 @@ export default function FirstRunWizard({
 }
 
 /**
- * ブラウザ版からローカルサーバへつなぐときの CORS 案内（P5）。
- * 詳しい手順は `docs/ガイド_ローカルLLMで動かす.md` §11 と同じ内容。
+ * ブラウザ版からローカルサーバへつなぐときの CORS の注意（P5）。
+ * 設定の手順はサーバごとのものなので、アプリでは案内しない。
  */
-function LocalCorsHelp() {
+function LocalCorsNote() {
   return (
-    <>
-      <p className="set-desc">
-        ブラウザから自分の PC のサーバにつなぐには、<strong>サーバ側でこのページからの接続を許可する設定</strong>が要ります。
-      </p>
-      <HelpDetails summary="許可のしかた（Ollama / LM Studio）">
-        <p>
-          許可する「接続元」は、いまこのページを開いているアドレスのドメイン部分
-          （<code>{typeof location === 'undefined' ? '' : location.origin}</code>）です。
-        </p>
-        <p>
-          <strong>Ollama</strong>: 環境変数 <code>OLLAMA_ORIGINS</code> にこの接続元を入れて Ollama を起動し直します。
-          Windows は「システム環境変数の編集」から追加し、タスクトレイの Ollama を終了して起動し直してください。
-        </p>
-        <p>
-          <strong>LM Studio</strong>: Developer / Local Server タブの <code>Enable CORS</code> を ON にして
-          Start Server を押し直します（接続元の指定は要りません）。
-        </p>
-        <p>
-          設定してもつながらないときは、ブラウザの開発者ツール（F12）のコンソールに
-          <code>Access-Control-Allow-Origin</code> が出ていないか見てください。
-          どうしてもつながらないときは、OpenRouter で始めることもできます。
-        </p>
-      </HelpDetails>
-    </>
+    <p className="set-desc">
+      ブラウザから自分の PC のサーバにつなぐには、<strong>サーバ側でこのページからの接続を許可する設定</strong>が要ります。
+      設定の方法は、お使いのサーバの説明を確認してください。
+    </p>
   )
 }
 
