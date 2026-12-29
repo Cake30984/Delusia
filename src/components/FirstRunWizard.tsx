@@ -465,7 +465,7 @@ function LocalCorsHelp() {
         <p>
           設定してもつながらないときは、ブラウザの開発者ツール（F12）のコンソールに
           <code>Access-Control-Allow-Origin</code> が出ていないか見てください。
-          この設定が不要なデスクトップ版に切り替えるのも手です。
+          どうしてもつながらないときは、OpenRouter で始めることもできます。
         </p>
       </HelpDetails>
     </>

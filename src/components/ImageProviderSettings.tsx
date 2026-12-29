@@ -300,7 +300,7 @@ export default function ImageProviderSettings() {
       <label>画像生成の接続先</label>
       <div className="desc">
         アバター・挿絵の生成に使います。<b>OpenRouter</b>{' '}
-        なら文章用に設定済みのキーをそのまま使えます。ComfyUI は通常起動のまま使えます（デスクトップ版）。ブラウザ版から使う場合のみ
+        なら文章用に設定済みのキーをそのまま使えます。ComfyUI をブラウザ版から使うときは、
         CORS 許可付きの起動が必要です（例: <code>python main.py --enable-cors-header '*'</code>）。OpenAI 互換は
         <code>/images/generations</code> を持つ画像 API（DALL·E 等）向けです。API キーはこの端末内にのみ保存されます。
       </div>

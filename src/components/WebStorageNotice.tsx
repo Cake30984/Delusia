@@ -45,9 +45,7 @@ export default function WebStorageNotice({ onClose }: { onClose: () => void }) {
           </li>
         </ul>
         <p>
-          持ち出し・引き継ぎは書き出したファイル（JSON バンドル）で行います。同じ画面から取り込めます。
-          デスクトップ版は保存先がファイルなので、これらの条件はありません。
-        </p>
+          持ち出し・引き継ぎは書き出したファイル（JSON バンドル）で行います。同じ画面から取り込めます。        </p>
       </HelpDetails>
     </ModalShell>
   )
