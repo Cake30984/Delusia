@@ -36,9 +36,7 @@ export default function MarginNotes({ session }: { session: Session }) {
   }
 
   const chars = sceneCharsOf(session)
-  // 読者が章の長さを決めていれば、既定の目安ではなくその長さで知らせる（決定記録 §23）
-  const goal = session.sceneGoalChars
-  const over = goal ? chars >= goal : lengthLevel(chars) === 'high'
+  const lvl = lengthLevel(chars)
   const usage = formatSessionUsage(session.usage)
 
   return (
@@ -69,10 +67,10 @@ export default function MarginNotes({ session }: { session: Session }) {
       )}
       {chars > 0 && (
         <div
-          className={'margin-note static' + (over ? ' warn' : '')}
+          className={'margin-note static' + (lvl === 'high' ? ' warn' : '')}
           title="この章の本文の分量（文字数。書き手への指示・進行の合図は数えない）"
         >
-          この章　{chars.toLocaleString()}{goal ? ` / ${goal.toLocaleString()}` : ''}字{over ? '　そろそろ閉じどき' : ''}
+          この章　{chars.toLocaleString()}字{lvl === 'high' ? '　そろそろ閉じどき' : ''}
         </div>
       )}
       {usage && (

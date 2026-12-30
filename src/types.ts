@@ -438,13 +438,6 @@ export interface Session {
    * チェックポイント対象なので**分岐で戻れば未確定に戻る**。
    */
   ending?: StoryEnding
-  /**
-   * 1章をどのくらいの長さでまとめるか（**本文の文字数**。決定記録 §23）。undefined＝自動でまとめない（既定）。
-   * 超えると次の一手に「自動でまとめる」が選ばれた状態で出て、その間だけ深さ0へまとめの指示が付く。
-   */
-  sceneGoalChars?: number
-  /** 「自動でまとめる」を読者が外した章の id。次の章へ移れば自然に効かなくなる（章ごとに選び直し） */
-  autoWrapOffSceneId?: string
   /** アーカイブ済み（セッション一覧から既定で除外。UI-5） */
   archived?: boolean
   /**

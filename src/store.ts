@@ -2788,9 +2788,6 @@ export const useStore = create<AppState>()(
             temperature: cur.temperature,
             maxTokens: cur.maxTokens,
             archived: cur.archived,
-            // 章の長さの設定と「自動でまとめる」を外した印も操作の好み＝分岐で戻っても黙って変えない
-            sceneGoalChars: cur.sceneGoalChars,
-            autoWrapOffSceneId: cur.autoWrapOffSceneId,
             // 使った額は巻き戻さない（P3）。分岐で戻っても請求は戻らない＝本文・進行と結合していない
             usage: cur.usage,
             updatedAt: Date.now(),

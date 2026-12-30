@@ -110,9 +110,9 @@ React 18 + TypeScript(strict) + Vite / zustand（`persist`）/ Tauri 2（`plugin
 
 | 層 | 変わる頻度 | 中身 |
 |---|---|---|
-| system（`buildSystemPrompt`） | **シーン境界でのみ** | 世界観概要＋常時ロア／これまでのあらすじ／【現在の場面】＝`scene.note`／【時間】＝`state.now`／【状態】＝関係性 prose・気分／登場人物定義（中心人物ラベル付き。セリフ例は「口調の見本。そのまま使わない」と断って渡す）／新しい登場人物の方針／【中心人物】／【目指す結末】／物語設定（ジャンル・最初のシーンだけ初期方向付け）／文体ルール（Web 小説の素の形＝セリフは「」・行頭に話者ラベルを付けない。小説形式は文章の癖を抑える `PROSE_RULES` と既知の話を繰り返させない `NO_RETELLING_RULE` を両モード共通で入れる。小説形式の進め方の指示はモードで別: 物語＝続きから書く・状況を一つ動かす・中心人物が自分で決める／ロールプレイ＝余白と選択の余地を残す。深さ0の再掲も同じ分け方） |
+| system（`buildSystemPrompt`） | **シーン境界でのみ** | 世界観概要＋常時ロア／これまでのあらすじ／【現在の場面】＝`scene.note`／【時間】＝`state.now`／【状態】＝関係性 prose・気分／登場人物定義（中心人物ラベル付き。セリフ例は「口調の見本。そのまま使わない」と断って渡す）／新しい登場人物の方針／【中心人物】／【目指す結末】／物語設定（ジャンル・最初のシーンだけ初期方向付け）／文体ルール（Web 小説の素の形＝セリフは「」・行頭に話者ラベルを付けない。小説形式の進め方の指示はモードで別: 物語＝続きから書く・状況を一つ動かす・中心人物が自分で決める／ロールプレイ＝余白と選択の余地を残す。深さ0の再掲も同じ分け方） |
 | 深さ3（履歴末尾から3件手前。足りなければ system 直後） | 毎ターン | 【今回の場面に関わる設定】＝キーワード一致ロア／【常に踏まえる重要事項】＝`authorNote`＋`CONSEQUENCE_CLAUSE` |
-| 深さ0（末尾） | 毎ターン | 【今回の応答】話者指定（会話劇）／【いまの状況】＝`scene.foreground`／形式と文の長さの短い再掲。章の長さを決めた物語（`sceneGoalChars`）だけ、超えている間【章のまとめ】＝`AUTO_WRAP_PROMPT`。画面のチェックと同じ `autoWrapOf` で判定し、**読者に見えない・外せない締めの指示は入れない**（`決定記録.md` §22・§23） |
+| 深さ0（末尾） | 毎ターン | 【今回の応答】話者指定（会話劇）／【いまの状況】＝`scene.foreground`／【シーンの収束】/【締め】ナッジ（文字数閾値超過時）／形式の短い再掲 |
 
 - 履歴に載せるシーン範囲は `session.rawWindowFromSceneId`（`selectRawScenes`・`beginScene` だけが決める。**シーン途中で動かさない・古い方へ戻さない**）。窓の1つ手前のシーンは末尾だけ「橋」として足す
 - **発端（`story.premise`）は system に置かない。** 最初のシーンが窓に入っている間だけ、system の直後に `premiseLeadText` の固定枠の user 1通として送る（保存しない）。窓から外れたら導入文と一緒に消え、最初のシーンのレビューにだけ渡して要約へ溶け込ませる（`決定記録.md` §15）
@@ -139,7 +139,7 @@ React 18 + TypeScript(strict) + Vite / zustand（`persist`）/ Tauri 2（`plugin
 ## 主要な振る舞い
 
 - **開始**: `startStory()`。`focusCharacterId` 未選択なら拒否。導入文（`story.opening`）があれば AI 生成せず書かれたまま最初の assistant メッセージに載せる
-- **物語モード（読者モデル）**: 入力はすべて `kind:'directive'`。主操作は「続ける」（`continueStory(pace)`。`PACE_PROMPTS` のマーカーを user に積む）／〈もっと詳しく〉〈先へ飛ばす〉、章が長くなったときの案内から〈区切りまで書く〉（その1回だけ締めさせる。章の長さを決めた物語では、代わりに入力欄の上へ外せる「自動でまとめる」が出る）／「やり直す」（`regenerate`＝現在シーン末尾の assistant を捨てて再生成）／〈展開を選ぶ〉（`pickDirection`）。ロールプレイだけ「演じて書く／書き手に指示」のチップが残る
+- **物語モード（読者モデル）**: 入力はすべて `kind:'directive'`。主操作は「続ける」（`continueStory(pace)`。`PACE_PROMPTS` のマーカーを user に積む）／〈もっと詳しく〉〈先へ飛ばす〉／「やり直す」（`regenerate`＝現在シーン末尾の assistant を捨てて再生成）／〈展開を選ぶ〉（`pickDirection`）。ロールプレイだけ「演じて書く／書き手に指示」のチップが残る
 - **生成** `runCompletion`: `isProviderUsable` 判定 → 空の pending メッセージを積む → `streamChat` → 一時エラーは最大3回リトライ（何も受信していない時のみ）→ `finish_reason==='length'` なら `truncated`（「続きを生成」`continueLast` は同一メッセージへ追記）→ チェックポイント記録
 - **二重送信ガード** `claimStoryTurn(sessionId, parentNodeId)`: 物語を進める操作（`send`/`continueStory`/`continueLast`/`regenerate`/`regenerateFrom`/`startStory`/`beginScene`）は `ensureLineTip` をこれ経由で呼ぶ。`isStreaming` を見てから `await ensureLineTip` が返るまでは生成が始まっていないので、**同期でロックを立ててから待つ**。生成を伴わない操作（`editMessage`/`deleteMessage`/`prepareSceneReview` 等）は `ensureLineTip` を直接呼ぶ
 - **中断**は用途別の `mainController`/`choicesController`/`reviewController`（ストア生成関数のスコープ）。**`signal` は必ず各呼び出しのローカル `controller` から取り、後片付けも同一性を見てから行う**——共有変数から読み直すと、並行する別の生成が終了時に null を入れた瞬間に落ちる

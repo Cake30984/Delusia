@@ -2,12 +2,10 @@ import { useState } from 'react'
 import { canReviseKickoff, currentScene, hasStartPreset, startPresetPatch, storeActions, useStore } from '../store'
 import { modelRefLabel } from '../lib/providers'
 import { appConfirm } from '../lib/dialogs'
-import { SCENE_GOAL_CHARS } from '../lib/tokens'
 import type { Session } from '../types'
 import ModelPicker from './ModelPicker'
 import EntityAvatar from './EntityAvatar'
 import CassetteEditor from './CassetteEditor'
-import NumberInput from './NumberInput'
 import ModalShell from './ModalShell'
 import KickoffTalk from './KickoffTalk'
 import { Icon, type IconName } from './icons'
@@ -89,7 +87,6 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
       reviewModel: d.reviewModel,
       choicesModel: d.choicesModel,
       newCharacterPolicy: d.newCharacterPolicy,
-      sceneGoalChars: d.sceneGoalChars,
       temperature: d.temperature,
       maxTokens: d.maxTokens,
     })
@@ -399,43 +396,6 @@ export default function SessionEditor({ session, notice, onClose }: Props) {
                   placeholder="例: 4月7日 朝"
                   onChange={(e) => patch({ state: { ...d.state, now: e.target.value } })}
                 />
-              </div>
-
-              {/* 章の長さ（決定記録 §23）。超えると次の一手に「自動でまとめる」が出る＝そこで外せる */}
-              <div className="field">
-                <label>章の長さ</label>
-                <div className="desc">
-                  決めた文字数を章の本文が超えると、書き手に「この章をまとめて区切りをつける」よう自動で伝えます。
-                  伝えている間は入力欄の上に「自動でまとめる」と出るので、まだ続けたいときはそこで外せます。
-                </div>
-                <div className="seg">
-                  <button
-                    className={d.sceneGoalChars ? '' : 'on'}
-                    onClick={() => patch({ sceneGoalChars: undefined })}
-                  >
-                    決めない
-                  </button>
-                  <button
-                    className={d.sceneGoalChars ? 'on' : ''}
-                    onClick={() => patch({ sceneGoalChars: d.sceneGoalChars ?? SCENE_GOAL_CHARS.initial })}
-                  >
-                    自動でまとめる
-                  </button>
-                </div>
-                {!!d.sceneGoalChars && (
-                  <div className="goal-chars">
-                    <NumberInput
-                      value={d.sceneGoalChars}
-                      onChange={(v) => patch({ sceneGoalChars: v })}
-                      min={SCENE_GOAL_CHARS.min}
-                      max={SCENE_GOAL_CHARS.max}
-                      step={SCENE_GOAL_CHARS.step}
-                      integer
-                      aria-label="1章の文字数"
-                    />
-                    <span>字を超えたら、まとめに向かう</span>
-                  </div>
-                )}
               </div>
 
               {/* 新しい登場人物の登場ポリシー（発見キャラ・FB7-E） */}

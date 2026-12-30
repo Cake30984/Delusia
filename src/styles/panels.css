@@ -1236,18 +1236,6 @@
   }
 }
 
-/* 章の長さ（物語の設定の「進行」） */
-.goal-chars {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  font-size: var(--fs-13);
-}
-.goal-chars input {
-  width: 110px;
-}
-
 /* 起案した下書きを AI と相談して直す（物語の設定の「下書き」） */
 .kt {
   display: flex;
